@@ -1,0 +1,93 @@
+{
+"radio.arc182.tune_manual": {
+    "category": "radio",
+    "display_name": "AN/ARC-182 Manual Tune",
+    "handler": "frequency_digit_wheel",
+    "params": {
+      "type": "mhz",
+      "min": 30.0,
+      "max": 399.975,
+      "steps": ["hundreds", "tens", "ones", "first_decimal", "last_two_decimals"]
+    }
+  },
+  "radio.arc182.select_preset": {
+    "category": "radio",
+    "display_name": "AN/ARC-182 Channel Select",
+    "handler": "enum_selection",
+    "params": {
+      "type": "channel",
+      "range": [1, 20]
+    }
+  },
+  "radio.tac.tune": {
+    "category": "radio",
+    "display_name": "Tune Tactical Radio",
+    "handler": "dynamic_terminal",
+    "params": {
+      "source": "runtime_mission_list"
+    }
+  },
+  "radar.a2a.set_mode": {
+    "category": "radar",
+    "display_name": "Set A2A Radar Mode",
+    "handler": "enum_selection",
+    "params": {
+      "options": ["RWS", "TWS AUTO", "TWS MAN", "PULSE SEARCH", "PD STT", "PULSE STT"]
+    }
+  },
+  "radar.a2a.set_elevation": {
+    "category": "radar",
+    "display_name": "Set Radar Elevation",
+    "handler": "enum_selection",
+    "params": {
+      "options": ["CENTER", "UP 1", "UP 2", "DOWN 1", "DOWN 2"]
+    }
+  },
+  "radar.tid.set_range": {
+    "category": "radar",
+    "display_name": "Set TID Range",
+    "handler": "enum_selection",
+    "params": {
+      "options": [25, 50, 100, 200, 400]
+    }
+  },
+  "radar.tid.set_mode": {
+    "category": "radar",
+    "display_name": "Set TID Display Mode",
+    "handler": "enum_selection",
+    "params": {
+      "options": ["AIRCRAFT", "GROUND", "ATTK"]
+    }
+  },
+  "nav.tacan.tune_ground": {
+    "category": "navigation",
+    "display_name": "Tune TACAN Ground Station",
+    "handler": "frequency_input",
+    "params": {
+      "type": "channel_xy",
+      "valid_bands": ["X", "Y"]
+    }
+  },
+  "nav.tacan.set_mode": {
+    "category": "navigation",
+    "display_name": "Set TACAN Mode",
+    "handler": "enum_selection",
+    "params": {
+      "options": ["OFF", "REC", "T/R", "A/A"]
+    }
+  },
+  "nav.steerpoint.select": {
+    "category": "navigation",
+    "display_name": "Select Active Steerpoint",
+    "handler": "dynamic_terminal",
+    "params": {
+      "source": "steerpoint_list"
+    }
+  },
+  "crew.utility.eject_command": {
+    "category": "utility",
+    "display_name": "Bailout / Eject",
+    "handler": "direct_command",
+    "params": {}
+  }
+}

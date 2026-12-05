@@ -1,0 +1,43 @@
+# User-specific config
+ptt_config.json
+config.json
+
+# Python
+__pycache__/
+*.pyc
+
+# Test scripts
+test_*.py
+
+# Logs
+*.log
+
+# Local beta packaging outputs
+/V3/1.3/build/
+/V3/1.3/dist/
+/V3/1.3/release/
+/build/VOX-DCS-Beta/
+/dist/VOX-DCS-Beta/
+/V3/1.3/nuitka-build/
+/dist/VOX-DCS-Beta.exe
+
+# Local-only baseline and development tools
+/V3/1.3/core - baseline/
+/V3/1.3/tools/
+
+# Older code and local-only workspace files
+/V2/
+/V3/1.0/
+/V3/1.25/
+/V3/dev/
+/copilot/
+/copilot - 20260803/
+/dcs-scripts/
+/.vscode/
+/requirements.txt
+/temp_drum_labels.png
+/temp_rollers.png
+
+# OS
+.DS_Store
+Thumbs.db

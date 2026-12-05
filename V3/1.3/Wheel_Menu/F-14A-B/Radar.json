@@ -1,0 +1,479 @@
+{
+  "version": "1.0.0",
+  "domain": "radar",
+  "menu": "radar_root",
+  "slots": {
+    "2": {
+      "action_id": "radar.air_to_air",
+      "route": [2],
+      "type": "sub_wheel",
+      "ui_label": "Air to Air",
+      "slots": {
+        "1": {
+          "action_id": "radar.beyond_visual_range",
+          "route": [2, 1],
+          "type": "sub_wheel",
+          "ui_label": "Beyond Visual Range",
+          "slots": {
+            "1": {
+              "action_id": "radar.stt_lock",
+              "route": [2, 1, 1],
+              "type": "sub_wheel",
+              "ui_label": "STT Lock",
+              "state_variants": {
+                "radar_stt_active": {
+                  "action_id": "radar.stt.to_p_stt",
+                  "type": "leaf",
+                  "ui_label": "To P-STT Radar",
+                  "slots": null
+                }
+              },
+              "slots": {
+                "1": {
+                  "action_id": "radar.stt.target_ahead",
+                  "route": [2, 1, 1, 1],
+                  "type": "leaf",
+                  "ui_label": "Target Ahead"
+                },
+                "2": {
+                  "action_id": "radar.stt.enemy_target_ahead",
+                  "route": [2, 1, 1, 2],
+                  "type": "leaf",
+                  "ui_label": "Enemy Target Ahead"
+                },
+                "3": {
+                  "action_id": "radar.stt.friendly_target_ahead",
+                  "route": [2, 1, 1, 3],
+                  "type": "leaf",
+                  "ui_label": "Friendly Target Ahead"
+                },
+                "4": {
+                  "action_id": "radar.stt.choose_specific_target",
+                  "route": [2, 1, 1, 4],
+                  "type": "dynamic_list",
+                  "ui_label": "Choose Specific Target"
+                },
+                "5": {
+                  "action_id": "radar.stt.first_tws_target",
+                  "route": [2, 1, 1, 5],
+                  "type": "leaf",
+                  "ui_label": "First TWS Target"
+                },
+                "6": {
+                  "action_id": "radar.stt.tws_target_number",
+                  "route": [2, 1, 1, 6],
+                  "type": "dynamic_list",
+                  "ui_label": "TWS Target Number"
+                }
+              }
+            },
+            "2": {
+              "action_id": "radar.scan_elevation",
+              "route": [2, 1, 2],
+              "type": "sub_wheel",
+              "ui_label": "Scan Elevation",
+              "state_variants": {
+                "radar_stt_active": {
+                  "action_id": "radar.stt.break_lock",
+                  "type": "leaf",
+                  "ui_label": "Break Lock Radar",
+                  "slots": null
+                }
+              },
+              "slots": {
+                "1": {
+                  "action_id": "radar.scan_elevation.auto",
+                  "route": [2, 1, 2, 1],
+                  "type": "leaf",
+                  "ui_label": "Auto EL and AZ"
+                },
+                "2": {
+                  "action_id": "radar.scan_elevation.15_nm",
+                  "route": [2, 1, 2, 2],
+                  "type": "sub_wheel",
+                  "ui_label": "15 NM",
+                  "slots": {
+                    "1": { "action_id": "radar.scan_elevation.15_nm.altitude.0_ft", "route": [2, 1, 2, 2, 1], "type": "leaf", "ui_label": "0 Feet" },
+                    "2": { "action_id": "radar.scan_elevation.15_nm.altitude.5000_ft", "route": [2, 1, 2, 2, 2], "type": "leaf", "ui_label": "5000 Feet" },
+                    "3": { "action_id": "radar.scan_elevation.15_nm.altitude.10000_ft", "route": [2, 1, 2, 2, 3], "type": "leaf", "ui_label": "10000 Feet" },
+                    "4": { "action_id": "radar.scan_elevation.15_nm.altitude.15000_ft", "route": [2, 1, 2, 2, 4], "type": "leaf", "ui_label": "15000 Feet" },
+                    "5": { "action_id": "radar.scan_elevation.15_nm.altitude.20000_ft", "route": [2, 1, 2, 2, 5], "type": "leaf", "ui_label": "20000 Feet" },
+                    "6": { "action_id": "radar.scan_elevation.15_nm.altitude.25000_ft", "route": [2, 1, 2, 2, 6], "type": "leaf", "ui_label": "25000 Feet" },
+                    "7": { "action_id": "radar.scan_elevation.15_nm.altitude.30000_ft", "route": [2, 1, 2, 2, 7], "type": "leaf", "ui_label": "30000 Feet" },
+                    "8": { "action_id": "radar.scan_elevation.15_nm.altitude.above_30000_ft", "route": [2, 1, 2, 2, 8], "type": "leaf", "ui_label": "Above 30000 Feet" }
+                  }
+                },
+                "3": {
+                  "action_id": "radar.scan_elevation.20_nm",
+                  "route": [2, 1, 2, 3],
+                  "type": "sub_wheel",
+                  "ui_label": "20 NM",
+                  "slots": {
+                    "1": { "action_id": "radar.scan_elevation.20_nm.altitude.0_ft", "route": [2, 1, 2, 3, 1], "type": "leaf", "ui_label": "0 Feet" },
+                    "2": { "action_id": "radar.scan_elevation.20_nm.altitude.5000_ft", "route": [2, 1, 2, 3, 2], "type": "leaf", "ui_label": "5000 Feet" },
+                    "3": { "action_id": "radar.scan_elevation.20_nm.altitude.10000_ft", "route": [2, 1, 2, 3, 3], "type": "leaf", "ui_label": "10000 Feet" },
+                    "4": { "action_id": "radar.scan_elevation.20_nm.altitude.15000_ft", "route": [2, 1, 2, 3, 4], "type": "leaf", "ui_label": "15000 Feet" },
+                    "5": { "action_id": "radar.scan_elevation.20_nm.altitude.20000_ft", "route": [2, 1, 2, 3, 5], "type": "leaf", "ui_label": "20000 Feet" },
+                    "6": { "action_id": "radar.scan_elevation.20_nm.altitude.25000_ft", "route": [2, 1, 2, 3, 6], "type": "leaf", "ui_label": "25000 Feet" },
+                    "7": { "action_id": "radar.scan_elevation.20_nm.altitude.30000_ft", "route": [2, 1, 2, 3, 7], "type": "leaf", "ui_label": "30000 Feet" },
+                    "8": { "action_id": "radar.scan_elevation.20_nm.altitude.above_30000_ft", "route": [2, 1, 2, 3, 8], "type": "leaf", "ui_label": "Above 30000 Feet" }
+                  }
+                },
+                "4": {
+                  "action_id": "radar.scan_elevation.30_nm",
+                  "route": [2, 1, 2, 4],
+                  "type": "sub_wheel",
+                  "ui_label": "30 NM",
+                  "slots": {
+                    "1": { "action_id": "radar.scan_elevation.30_nm.altitude.0_ft", "route": [2, 1, 2, 4, 1], "type": "leaf", "ui_label": "0 Feet" },
+                    "2": { "action_id": "radar.scan_elevation.30_nm.altitude.5000_ft", "route": [2, 1, 2, 4, 2], "type": "leaf", "ui_label": "5000 Feet" },
+                    "3": { "action_id": "radar.scan_elevation.30_nm.altitude.10000_ft", "route": [2, 1, 2, 4, 3], "type": "leaf", "ui_label": "10000 Feet" },
+                    "4": { "action_id": "radar.scan_elevation.30_nm.altitude.15000_ft", "route": [2, 1, 2, 4, 4], "type": "leaf", "ui_label": "15000 Feet" },
+                    "5": { "action_id": "radar.scan_elevation.30_nm.altitude.20000_ft", "route": [2, 1, 2, 4, 5], "type": "leaf", "ui_label": "20000 Feet" },
+                    "6": { "action_id": "radar.scan_elevation.30_nm.altitude.25000_ft", "route": [2, 1, 2, 4, 6], "type": "leaf", "ui_label": "25000 Feet" },
+                    "7": { "action_id": "radar.scan_elevation.30_nm.altitude.30000_ft", "route": [2, 1, 2, 4, 7], "type": "leaf", "ui_label": "30000 Feet" },
+                    "8": { "action_id": "radar.scan_elevation.30_nm.altitude.above_30000_ft", "route": [2, 1, 2, 4, 8], "type": "leaf", "ui_label": "Above 30000 Feet" }
+                  }
+                },
+                "5": {
+                  "action_id": "radar.scan_elevation.40_nm",
+                  "route": [2, 1, 2, 5],
+                  "type": "sub_wheel",
+                  "ui_label": "40 NM",
+                  "slots": {
+                    "1": { "action_id": "radar.scan_elevation.40_nm.altitude.0_ft", "route": [2, 1, 2, 5, 1], "type": "leaf", "ui_label": "0 Feet" },
+                    "2": { "action_id": "radar.scan_elevation.40_nm.altitude.5000_ft", "route": [2, 1, 2, 5, 2], "type": "leaf", "ui_label": "5000 Feet" },
+                    "3": { "action_id": "radar.scan_elevation.40_nm.altitude.10000_ft", "route": [2, 1, 2, 5, 3], "type": "leaf", "ui_label": "10000 Feet" },
+                    "4": { "action_id": "radar.scan_elevation.40_nm.altitude.15000_ft", "route": [2, 1, 2, 5, 4], "type": "leaf", "ui_label": "15000 Feet" },
+                    "5": { "action_id": "radar.scan_elevation.40_nm.altitude.20000_ft", "route": [2, 1, 2, 5, 5], "type": "leaf", "ui_label": "20000 Feet" },
+                    "6": { "action_id": "radar.scan_elevation.40_nm.altitude.25000_ft", "route": [2, 1, 2, 5, 6], "type": "leaf", "ui_label": "25000 Feet" },
+                    "7": { "action_id": "radar.scan_elevation.40_nm.altitude.30000_ft", "route": [2, 1, 2, 5, 7], "type": "leaf", "ui_label": "30000 Feet" },
+                    "8": { "action_id": "radar.scan_elevation.40_nm.altitude.above_30000_ft", "route": [2, 1, 2, 5, 8], "type": "leaf", "ui_label": "Above 30000 Feet" }
+                  }
+                },
+                "6": {
+                  "action_id": "radar.scan_elevation.50_nm",
+                  "route": [2, 1, 2, 6],
+                  "type": "sub_wheel",
+                  "ui_label": "50 NM",
+                  "slots": {
+                    "1": { "action_id": "radar.scan_elevation.50_nm.altitude.0_ft", "route": [2, 1, 2, 6, 1], "type": "leaf", "ui_label": "0 Feet" },
+                    "2": { "action_id": "radar.scan_elevation.50_nm.altitude.5000_ft", "route": [2, 1, 2, 6, 2], "type": "leaf", "ui_label": "5000 Feet" },
+                    "3": { "action_id": "radar.scan_elevation.50_nm.altitude.10000_ft", "route": [2, 1, 2, 6, 3], "type": "leaf", "ui_label": "10000 Feet" },
+                    "4": { "action_id": "radar.scan_elevation.50_nm.altitude.15000_ft", "route": [2, 1, 2, 6, 4], "type": "leaf", "ui_label": "15000 Feet" },
+                    "5": { "action_id": "radar.scan_elevation.50_nm.altitude.20000_ft", "route": [2, 1, 2, 6, 5], "type": "leaf", "ui_label": "20000 Feet" },
+                    "6": { "action_id": "radar.scan_elevation.50_nm.altitude.25000_ft", "route": [2, 1, 2, 6, 6], "type": "leaf", "ui_label": "25000 Feet" },
+                    "7": { "action_id": "radar.scan_elevation.50_nm.altitude.30000_ft", "route": [2, 1, 2, 6, 7], "type": "leaf", "ui_label": "30000 Feet" },
+                    "8": { "action_id": "radar.scan_elevation.50_nm.altitude.above_30000_ft", "route": [2, 1, 2, 6, 8], "type": "leaf", "ui_label": "Above 30000 Feet" }
+                  }
+                },
+                "7": {
+                  "action_id": "radar.scan_elevation.75_nm",
+                  "route": [2, 1, 2, 7],
+                  "type": "sub_wheel",
+                  "ui_label": "75 NM",
+                  "slots": {
+                    "1": { "action_id": "radar.scan_elevation.75_nm.altitude.0_ft", "route": [2, 1, 2, 7, 1], "type": "leaf", "ui_label": "0 Feet" },
+                    "2": { "action_id": "radar.scan_elevation.75_nm.altitude.5000_ft", "route": [2, 1, 2, 7, 2], "type": "leaf", "ui_label": "5000 Feet" },
+                    "3": { "action_id": "radar.scan_elevation.75_nm.altitude.10000_ft", "route": [2, 1, 2, 7, 3], "type": "leaf", "ui_label": "10000 Feet" },
+                    "4": { "action_id": "radar.scan_elevation.75_nm.altitude.15000_ft", "route": [2, 1, 2, 7, 4], "type": "leaf", "ui_label": "15000 Feet" },
+                    "5": { "action_id": "radar.scan_elevation.75_nm.altitude.20000_ft", "route": [2, 1, 2, 7, 5], "type": "leaf", "ui_label": "20000 Feet" },
+                    "6": { "action_id": "radar.scan_elevation.75_nm.altitude.25000_ft", "route": [2, 1, 2, 7, 6], "type": "leaf", "ui_label": "25000 Feet" },
+                    "7": { "action_id": "radar.scan_elevation.75_nm.altitude.30000_ft", "route": [2, 1, 2, 7, 7], "type": "leaf", "ui_label": "30000 Feet" },
+                    "8": { "action_id": "radar.scan_elevation.75_nm.altitude.above_30000_ft", "route": [2, 1, 2, 7, 8], "type": "leaf", "ui_label": "Above 30000 Feet" }
+                  }
+                },
+                "8": {
+                  "action_id": "radar.scan_elevation.100_nm",
+                  "route": [2, 1, 2, 8],
+                  "type": "sub_wheel",
+                  "ui_label": "100 NM",
+                  "slots": {
+                    "1": { "action_id": "radar.scan_elevation.100_nm.altitude.0_ft", "route": [2, 1, 2, 8, 1], "type": "leaf", "ui_label": "0 Feet" },
+                    "2": { "action_id": "radar.scan_elevation.100_nm.altitude.5000_ft", "route": [2, 1, 2, 8, 2], "type": "leaf", "ui_label": "5000 Feet" },
+                    "3": { "action_id": "radar.scan_elevation.100_nm.altitude.10000_ft", "route": [2, 1, 2, 8, 3], "type": "leaf", "ui_label": "10000 Feet" },
+                    "4": { "action_id": "radar.scan_elevation.100_nm.altitude.15000_ft", "route": [2, 1, 2, 8, 4], "type": "leaf", "ui_label": "15000 Feet" },
+                    "5": { "action_id": "radar.scan_elevation.100_nm.altitude.20000_ft", "route": [2, 1, 2, 8, 5], "type": "leaf", "ui_label": "20000 Feet" },
+                    "6": { "action_id": "radar.scan_elevation.100_nm.altitude.25000_ft", "route": [2, 1, 2, 8, 6], "type": "leaf", "ui_label": "25000 Feet" },
+                    "7": { "action_id": "radar.scan_elevation.100_nm.altitude.30000_ft", "route": [2, 1, 2, 8, 7], "type": "leaf", "ui_label": "30000 Feet" },
+                    "8": { "action_id": "radar.scan_elevation.100_nm.altitude.above_30000_ft", "route": [2, 1, 2, 8, 8], "type": "leaf", "ui_label": "Above 30000 Feet" }
+                  }
+                }
+              }
+            },
+            "3": {
+              "action_id": "radar.scan_azimuth",
+              "route": [2, 1, 3],
+              "type": "sub_wheel",
+              "ui_label": "Scan Azimuth",
+              "slots": {
+                "1": {
+                  "action_id": "radar.scan_azimuth.center",
+                  "route": [2, 1, 3, 1],
+                  "type": "leaf",
+                  "ui_label": "Center"
+                },
+                "2": {
+                  "action_id": "radar.scan_azimuth.right_20",
+                  "route": [2, 1, 3, 2],
+                  "type": "leaf",
+                  "ui_label": "Right 20"
+                },
+                "3": {
+                  "action_id": "radar.scan_azimuth.right_40",
+                  "route": [2, 1, 3, 3],
+                  "type": "leaf",
+                  "ui_label": "Right 40"
+                },
+                "4": {
+                  "action_id": "radar.scan_azimuth.right_55",
+                  "route": [2, 1, 3, 4],
+                  "type": "leaf",
+                  "ui_label": "Right 55"
+                },
+                "5": {
+                  "action_id": "radar.scan_azimuth.auto",
+                  "route": [2, 1, 3, 5],
+                  "type": "leaf",
+                  "ui_label": "Auto EL and AZ"
+                },
+                "6": {
+                  "action_id": "radar.scan_azimuth.left_55",
+                  "route": [2, 1, 3, 6],
+                  "type": "leaf",
+                  "ui_label": "Left 55"
+                },
+                "7": {
+                  "action_id": "radar.scan_azimuth.left_40",
+                  "route": [2, 1, 3, 7],
+                  "type": "leaf",
+                  "ui_label": "Left 40"
+                },
+                "8": {
+                  "action_id": "radar.scan_azimuth.left_20",
+                  "route": [2, 1, 3, 8],
+                  "type": "leaf",
+                  "ui_label": "Left 20"
+                }
+              }
+            },
+            "4": {
+              "action_id": "radar.tid_range",
+              "route": [2, 1, 4],
+              "type": "sub_wheel",
+              "ui_label": "TID Range",
+              "slots": {
+                "1": { "action_id": "radar.tid_range.auto", "route": [2, 1, 4, 1], "type": "leaf", "ui_label": "Auto" },
+                "2": { "action_id": "radar.tid_range.25_nm", "route": [2, 1, 4, 2], "type": "leaf", "ui_label": "25 NM" },
+                "3": { "action_id": "radar.tid_range.50_nm", "route": [2, 1, 4, 3], "type": "leaf", "ui_label": "50 NM" },
+                "4": { "action_id": "radar.tid_range.100_nm", "route": [2, 1, 4, 4], "type": "leaf", "ui_label": "100 NM" },
+                "5": { "action_id": "radar.tid_range.200_nm", "route": [2, 1, 4, 5], "type": "leaf", "ui_label": "200 NM" },
+                "6": { "action_id": "radar.tid_range.400_nm", "route": [2, 1, 4, 6], "type": "leaf", "ui_label": "400 NM" }
+              }
+            },
+            "5": {
+              "action_id": "radar.settings",
+              "route": [2, 1, 5],
+              "type": "sub_wheel",
+              "ui_label": "Radar Settings",
+              "slots": {
+                "1": { "action_id": "radar.settings.auto", "route": [2, 1, 5, 1], "type": "leaf", "ui_label": "Auto" },
+                "2": { "action_id": "radar.settings.tws_auto", "route": [2, 1, 5, 2], "type": "leaf", "ui_label": "Track While Scan Auto" },
+                "3": { "action_id": "radar.settings.tws_manual", "route": [2, 1, 5, 3], "type": "leaf", "ui_label": "Track While Scan Manual" },
+                "4": { "action_id": "radar.settings.range_while_search", "route": [2, 1, 5, 4], "type": "leaf", "ui_label": "Range While Search" },
+                "5": {
+                  "action_id": "radar.settings.target_size",
+                  "route": [2, 1, 5, 5],
+                  "type": "sub_wheel",
+                  "ui_label": "Target Size Switch",
+                  "slots": {
+                    "1": { "action_id": "radar.settings.target_size.normal", "route": [2, 1, 5, 5, 1], "type": "leaf", "ui_label": "Normal" },
+                    "2": { "action_id": "radar.settings.target_size.large", "route": [2, 1, 5, 5, 2], "type": "leaf", "ui_label": "Large" },
+                    "3": { "action_id": "radar.settings.target_size.small", "route": [2, 1, 5, 5, 3], "type": "leaf", "ui_label": "Small" }
+                  }
+                },
+                "6": {
+                  "action_id": "radar.settings.target_aspect",
+                  "route": [2, 1, 5, 6],
+                  "type": "sub_wheel",
+                  "ui_label": "Target Aspect Switch",
+                  "slots": {
+                    "1": { "action_id": "radar.settings.target_aspect.beam", "route": [2, 1, 5, 6, 1], "type": "leaf", "ui_label": "Beam" },
+                    "2": { "action_id": "radar.settings.target_aspect.nose", "route": [2, 1, 5, 6, 2], "type": "leaf", "ui_label": "Nose", "strict_intent": true, "intent_synonyms": ["target aspect notes"] },
+                    "3": { "action_id": "radar.settings.target_aspect.tail", "route": [2, 1, 5, 6, 3], "type": "leaf", "ui_label": "Tail" }
+                  }
+                }
+              }
+            },
+            "6": {
+              "action_id": "radar.within_visual_range",
+              "route": [2, 1, 6],
+              "target_route": [2, 2],
+              "type": "sub_wheel",
+              "ui_label": "Within Visual Range"
+            },
+            "7": {
+              "action_id": "radar.go_silent",
+              "route": [2, 1, 7],
+              "type": "toggle",
+              "ui_label": "Go Silent",
+              "toggle_target": "IFF"
+            },
+            "8": {
+              "action_id": "radar.iff",
+              "route": [2, 1, 8],
+              "type": "sub_wheel",
+              "ui_label": "IFF",
+              "slots": {
+                "1": {
+                  "action_id": "radar.iff.interrogator_mode",
+                  "route": [2, 1, 8, 1],
+                  "type": "sub_wheel",
+                  "ui_label": "Interrogator Mode",
+                  "slots": {
+                    "1": { "action_id": "radar.iff.interrogator_mode.4a", "route": [2, 1, 8, 1, 1], "type": "leaf", "ui_label": "Mode 4A" },
+                    "2": { "action_id": "radar.iff.interrogator_mode.4b", "route": [2, 1, 8, 1, 2], "type": "leaf", "ui_label": "Mode 4B" }
+                  }
+                },
+                "2": {
+                  "action_id": "radar.iff.master_mode",
+                  "route": [2, 1, 8, 2],
+                  "type": "sub_wheel",
+                  "ui_label": "Master Mode",
+                  "slots": {
+                    "1": { "action_id": "radar.iff.master_mode.off", "route": [2, 1, 8, 2, 1], "type": "leaf", "ui_label": "Off" },
+                    "2": { "action_id": "radar.iff.master_mode.stby", "route": [2, 1, 8, 2, 2], "type": "leaf", "ui_label": "STBY" },
+                    "3": { "action_id": "radar.iff.master_mode.low", "route": [2, 1, 8, 2, 3], "type": "leaf", "ui_label": "Low" },
+                    "4": { "action_id": "radar.iff.master_mode.norm", "route": [2, 1, 8, 2, 4], "type": "leaf", "ui_label": "Norm" },
+                    "5": { "action_id": "radar.iff.master_mode.emer", "route": [2, 1, 8, 2, 5], "type": "leaf", "ui_label": "Emer" }
+                  }
+                },
+                "3": {
+                  "action_id": "radar.iff.transponder_modes",
+                  "route": [2, 1, 8, 3],
+                  "type": "sub_wheel",
+                  "ui_label": "Transponder Modes",
+                  "slots": {
+                    "1": { "action_id": "radar.iff.transponder_modes.m1", "route": [2, 1, 8, 3, 1], "type": "leaf", "ui_label": "M1" },
+                    "2": { "action_id": "radar.iff.transponder_modes.m2", "route": [2, 1, 8, 3, 2], "type": "leaf", "ui_label": "M2" },
+                    "3": { "action_id": "radar.iff.transponder_modes.m3", "route": [2, 1, 8, 3, 3], "type": "leaf", "ui_label": "M3" },
+                    "4": { "action_id": "radar.iff.transponder_modes.mc", "route": [2, 1, 8, 3, 4], "type": "leaf", "ui_label": "MC" },
+                    "5": { "action_id": "radar.iff.transponder_modes.m4", "route": [2, 1, 8, 3, 5], "type": "leaf", "ui_label": "M4" }
+                  }
+                },
+                "4": {
+                  "action_id": "radar.iff.m3_code",
+                  "route": [2, 1, 8, 4],
+                  "type": "sub_wheel",
+                  "ui_label": "M3 Code",
+                  "slots": {
+                    "4": {
+                      "action_id": "radar.iff.m3_code.input",
+                      "route": [2, 1, 8, 4, 4],
+                      "target_route": [2, 1, 8, 4],
+                      "type": "code_input_wheel",
+                      "ui_label": "4 Digit Code Input Wheel",
+                      "code_length": 4,
+                      "digit_slots": {
+                        "0": 1,
+                        "1": 2,
+                        "2": 3,
+                        "3": 4,
+                        "4": 5,
+                        "5": 6,
+                        "6": 7,
+                        "7": 8
+                      }
+                    }
+                  }
+                },
+                "5": {
+                  "action_id": "radar.iff.m1_code",
+                  "route": [2, 1, 8, 5],
+                  "type": "sub_wheel",
+                  "ui_label": "M1 Code",
+                  "slots": {
+                    "2": {
+                      "action_id": "radar.iff.m1_code.input",
+                      "route": [2, 1, 8, 5, 2],
+                      "target_route": [2, 1, 8, 5, 2],
+                      "type": "alias",
+                      "ui_label": "2 Digit Code Input Wheel"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "2": {
+          "action_id": "radar.air_to_air.within_visual_range",
+          "route": [2, 2],
+          "type": "sub_wheel",
+          "ui_label": "Within Visual Range",
+          "slots": {
+            "1": { "action_id": "radar.wvr.hot_rws", "route": [2, 2, 1], "type": "leaf", "ui_label": "Hot RWS" },
+            "2": { "action_id": "radar.wvr.jettison_drop_tanks", "route": [2, 2, 2], "type": "leaf", "ui_label": "Jettison Drop Tanks", "intent_description": "Jettison (discard) the aircraft's external fuel drop tanks. A request to drop a tank means discard the fuel tank, not deploy or release a weapon.", "intent_synonyms": ["drop tank", "drop tanks", "drop fuel tank", "drop external tank", "drop external fuel tank", "jettison tank", "discard drop tanks"] },
+            "3": {
+              "action_id": "radar.wvr.beyond_visual_range",
+              "route": [2, 2, 3],
+              "target_route": [2, 1],
+              "type": "alias",
+              "ui_label": "Beyond Visual Range"
+            }
+          }
+        }
+      }
+    },
+    "3": {
+      "action_id": "radar.tid_wcs",
+      "route": [3],
+      "type": "sub_wheel",
+      "ui_label": "TID and WCS",
+      "slots": {
+        "1": {
+          "action_id": "radar.tid.expand",
+          "route": [3, 1],
+          "type": "toggle",
+          "ui_label": "Expand TID",
+          "toggle_label": "Collapse TID",
+          "strict_intent": true
+        },
+        "2": {
+          "action_id": "radar.tid.auto_expand",
+          "route": [3, 2],
+          "type": "toggle",
+          "ui_label": "Enable Auto Expand",
+          "toggle_label": "Disable Auto Expand"
+        },
+        "3": {
+          "action_id": "radar.tid.range",
+          "route": [3, 3],
+          "target_route": [2, 1, 4],
+          "type": "alias",
+          "ui_label": "TID Range"
+        },
+        "4": {
+          "action_id": "radar.tid.ground_stabilize",
+          "route": [3, 4],
+          "type": "sub_wheel",
+          "ui_label": "TID Ground Stabilize",
+          "slots": {
+            "1": { "action_id": "radar.tid.ground_stabilize.15s", "route": [3, 4, 1], "type": "leaf", "ui_label": "15 Seconds" },
+            "2": { "action_id": "radar.tid.ground_stabilize.30s", "route": [3, 4, 2], "type": "leaf", "ui_label": "30 Seconds" },
+            "3": { "action_id": "radar.tid.ground_stabilize.60s", "route": [3, 4, 3], "type": "leaf", "ui_label": "60 Seconds" },
+            "4": { "action_id": "radar.tid.ground_stabilize.120s", "route": [3, 4, 4], "type": "leaf", "ui_label": "120 Seconds" },
+            "5": { "action_id": "radar.tid.ground_stabilize.indefinite", "route": [3, 4, 5], "type": "leaf", "ui_label": "Indefinite" }
+          }
+        },
+        "5": {
+          "action_id": "radar.tid.radar_settings",
+          "route": [3, 5],
+          "target_route": [2, 1, 5],
+          "type": "alias",
+          "ui_label": "Radar Settings"
+        }
+      }
+    }
+  }
+}

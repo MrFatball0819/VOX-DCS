@@ -1,0 +1,152 @@
+{
+  "domain": "datalink",
+  "branches": {
+    "datalink_menu": {
+      "tactical_datalink_system": {
+        "action_id": "datalink.tactical_datalink_system_jump",
+        "route": [5, 1],
+        "type": "redirect",
+        "target_branch": "datalink_tactical_menu"
+      },
+      "fighter_to_fighter": {
+        "action_id": "datalink.fighter_to_fighter_jump",
+        "route": [5, 2],
+        "type": "redirect",
+        "target_branch": "datalink_fighter_menu"
+      },
+      "off": {
+        "action_id": "datalink.off",
+        "route": [5, 3],
+        "type": "leaf"
+      }
+    },
+    "datalink_tactical_menu": {
+      "select_mode": {
+        "action_id": "datalink.tactical.select_mode_jump",
+        "route": [5, 1, 1],
+        "type": "redirect",
+        "target_branch": "datalink_tactical_select_mode_menu"
+      },
+      "set_frequency_preset": {
+        "action_id": "datalink.tactical.set_frequency_preset_jump",
+        "route": [5, 1, 2],
+        "type": "redirect",
+        "target_branch": "datalink_tactical_frequency_menu"
+      },
+      "set_host": {
+        "action_id": "datalink.tactical.set_host",
+        "route": [5, 1, 3],
+        "type": "dynamic_list"
+      }
+    },
+    "datalink_tactical_select_mode_menu": {
+      "mode_dl_tactical": {
+        "action_id": "datalink.tactical.select_mode.dl_tactical",
+        "route": [5, 1, 1, 1],
+        "type": "leaf"
+      },
+      "mode_acls": {
+        "action_id": "datalink.tactical.select_mode.acls",
+        "route": [5, 1, 1, 2],
+        "type": "leaf"
+      },
+      "mode_link_4": {
+        "action_id": "datalink.tactical.select_mode.link_4",
+        "route": [5, 1, 1, 3],
+        "type": "leaf"
+      }
+    },
+    "datalink_tactical_frequency_menu": {
+      "preset_1": {
+        "action_id": "datalink.tactical.frequency.preset_1",
+        "route": [5, 1, 2, 1],
+        "type": "leaf"
+      },
+      "preset_2": {
+        "action_id": "datalink.tactical.frequency.preset_2",
+        "route": [5, 1, 2, 2],
+        "type": "leaf"
+      },
+      "preset_3": {
+        "action_id": "datalink.tactical.frequency.preset_3",
+        "route": [5, 1, 2, 3],
+        "type": "leaf"
+      },
+      "preset_4": {
+        "action_id": "datalink.tactical.frequency.preset_4",
+        "route": [5, 1, 2, 4],
+        "type": "leaf"
+      },
+      "preset_5": {
+        "action_id": "datalink.tactical.frequency.preset_5",
+        "route": [5, 1, 2, 5],
+        "type": "leaf"
+      },
+      "preset_6": {
+        "action_id": "datalink.tactical.frequency.preset_6",
+        "route": [5, 1, 2, 6],
+        "type": "leaf"
+      },
+      "preset_7": {
+        "action_id": "datalink.tactical.frequency.preset_7",
+        "route": [5, 1, 2, 7],
+        "type": "leaf"
+      },
+      "preset_8": {
+        "action_id": "datalink.tactical.frequency.preset_8",
+        "route": [5, 1, 2, 8],
+        "type": "leaf"
+      }
+    },
+    "datalink_fighter_menu": {
+      "select_frequency": {
+        "action_id": "datalink.fighter.select_frequency_jump",
+        "route": [5, 2, 1],
+        "type": "redirect",
+        "target_branch": "datalink_fighter_frequency_menu"
+      }
+    },
+    "datalink_fighter_frequency_menu": {
+      "preset_1": {
+        "action_id": "datalink.fighter.frequency.300_00mhz",
+        "route": [5, 2, 1, 1],
+        "type": "leaf"
+      },
+      "preset_2": {
+        "action_id": "datalink.fighter.frequency.300_10mhz",
+        "route": [5, 2, 1, 2],
+        "type": "leaf"
+      },
+      "preset_3": {
+        "action_id": "datalink.fighter.frequency.300_20mhz",
+        "route": [5, 2, 1, 3],
+        "type": "leaf"
+      },
+      "preset_4": {
+        "action_id": "datalink.fighter.frequency.300_30mhz",
+        "route": [5, 2, 1, 4],
+        "type": "leaf"
+      },
+      "preset_5": {
+        "action_id": "datalink.fighter.frequency.300_40mhz",
+        "route": [5, 2, 1, 5],
+        "type": "leaf"
+      },
+      "preset_6": {
+        "action_id": "datalink.fighter.frequency.300_50mhz",
+        "route": [5, 2, 1, 6],
+        "type": "leaf"
+      },
+      "preset_7": {
+        "action_id": "datalink.fighter.frequency.300_60mhz",
+        "route": [5, 2, 1, 7],
+        "type": "leaf"
+      },
+      "preset_8": {
+        "action_id": "datalink.fighter.frequency.300_70mhz",
+        "route": [5, 2, 1, 8],
+        "type": "leaf"
+      }
+    }
+  }
+}

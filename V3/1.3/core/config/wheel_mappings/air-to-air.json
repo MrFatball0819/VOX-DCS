@@ -1,0 +1,363 @@
+{
+  "domain": "jester",
+  "branches": {
+    "aa_radar_search": {
+      "spot": {
+        "action_id": "jester.radar.spot",
+        "route": [2, 1, 1],
+        "type": "leaf"
+      },
+      "stt_lock": {
+        "action_id": "jester.radar.stt_lock",
+        "route": [2, 1, 2],
+        "type": "leaf"
+      },
+      "scan_elevation": {
+        "action_id": "jester.radar.scan_elevation",
+        "route": [2, 1, 3],
+        "type": "redirect",
+        "target_branch": "aa_radar_scan_elevation"
+      },
+      "scan_azimuth": {
+        "action_id": "jester.radar.scan_azimuth",
+        "route": [2, 1, 4],
+        "type": "leaf"
+      },
+      "tid_range": {
+        "action_id": "jester.radar.tid_range",
+        "route": [2, 1, 5],
+        "type": "leaf"
+      },
+      "radar_settings": {
+        "action_id": "jester.radar.radar_settings",
+        "route": [2, 1, 6],
+        "type": "redirect",
+        "target_branch": "aa_radar_radar_settings"
+      },
+      "wvr": {
+        "action_id": "jester.radar.wvr",
+        "route": [2, 1, 7],
+        "type": "redirect",
+        "target_branch": "aa_radar_wvr"
+      },
+      "go_silent": {
+        "action_id": "jester.radar.go_silent",
+        "route": [2, 1, 8],
+        "type": "leaf"
+      }
+    },
+    "aa_radar_locked": {
+      "spot": {
+        "action_id": "jester.radar.locked.spot",
+        "route": [2, 2, 1],
+        "type": "leaf"
+      },
+      "to_p_stt": {
+        "action_id": "jester.radar.locked.to_p_stt",
+        "route": [2, 2, 2],
+        "type": "leaf"
+      },
+      "break_lock": {
+        "action_id": "jester.radar.locked.break_lock",
+        "route": [2, 2, 3],
+        "type": "leaf"
+      },
+      "wvr": {
+        "action_id": "jester.radar.locked.wvr",
+        "route": [2, 2, 7],
+        "type": "redirect",
+        "target_branch": "aa_radar_wvr"
+      }
+    },
+    "aa_radar_bvr": {
+      "spot": {
+        "action_id": "jester.radar.spot",
+        "route": [2, 1, 1],
+        "type": "leaf"
+      },
+      "scan_elevation": {
+        "action_id": "jester.radar.scan_elevation",
+        "route": [2, 1, 2],
+        "type": "redirect",
+        "target_branch": "aa_radar_scan_elevation"
+      },
+      "scan_azimuth": {
+        "action_id": "jester.radar.scan_azimuth",
+        "route": [2, 1, 3],
+        "type": "leaf"
+      },
+      "tid_range": {
+        "action_id": "jester.radar.tid_range",
+        "route": [2, 1, 4],
+        "type": "leaf"
+      },
+      "radar_settings": {
+        "action_id": "jester.radar.radar_settings",
+        "route": [2, 1, 5],
+        "type": "redirect",
+        "target_branch": "aa_radar_radar_settings"
+      },
+      "wvr": {
+        "action_id": "jester.radar.wvr",
+        "route": [2, 1, 6],
+        "type": "redirect",
+        "target_branch": "aa_radar_wvr"
+      },
+      "go_active": {
+        "action_id": "jester.radar.go_active",
+        "route": [2, 1, 7],
+        "type": "leaf"
+      },
+      "iff": {
+        "action_id": "jester.radar.iff",
+        "route": [2, 1, 8],
+        "type": "redirect",
+        "target_branch": "aa_radar_iff"
+      }
+    },
+    "aa_radar_scan_elevation": {
+      "auto_el_and_az": {
+        "action_id": "jester.radar.scan_elevation.auto",
+        "route": [2, 1, 3, 1],
+        "type": "leaf"
+      },
+      "range_15nm": {
+        "action_id": "jester.radar.scan_elevation.15nm",
+        "route": [2, 1, 3, 2],
+        "type": "leaf"
+      },
+      "range_20nm": {
+        "action_id": "jester.radar.scan_elevation.20nm",
+        "route": [2, 1, 3, 3],
+        "type": "leaf"
+      },
+      "range_30nm": {
+        "action_id": "jester.radar.scan_elevation.30nm",
+        "route": [2, 1, 3, 4],
+        "type": "leaf"
+      },
+      "range_40nm": {
+        "action_id": "jester.radar.scan_elevation.40nm",
+        "route": [2, 1, 3, 5],
+        "type": "leaf"
+      },
+      "range_50nm": {
+        "action_id": "jester.radar.scan_elevation.50nm",
+        "route": [2, 1, 3, 6],
+        "type": "leaf"
+      },
+      "range_75nm": {
+        "action_id": "jester.radar.scan_elevation.75nm",
+        "route": [2, 1, 3, 7],
+        "type": "leaf"
+      },
+      "range_100nm": {
+        "action_id": "jester.radar.scan_elevation.100nm",
+        "route": [2, 1, 3, 8],
+        "type": "leaf"
+      }
+    },
+    "aa_radar_radar_settings": {
+      "auto_radar": {
+        "action_id": "jester.radar.settings.auto",
+        "route": [2, 1, 6, 1],
+        "type": "leaf"
+      },
+      "track_while_scan_auto": {
+        "action_id": "jester.radar.settings.tws_auto",
+        "route": [2, 1, 6, 2],
+        "type": "leaf"
+      },
+      "track_while_scan_manual": {
+        "action_id": "jester.radar.settings.tws_manual",
+        "route": [2, 1, 6, 3],
+        "type": "leaf"
+      },
+      "range_while_search": {
+        "action_id": "jester.radar.settings.range_while_search",
+        "route": [2, 1, 6, 4],
+        "type": "leaf"
+      },
+      "target_size_switch": {
+        "action_id": "jester.radar.settings.target_size_switch",
+        "route": [2, 1, 6, 5],
+        "type": "redirect",
+        "target_branch": "aa_radar_target_size"
+      },
+      "target_aspect_switch": {
+        "action_id": "jester.radar.settings.target_aspect_switch",
+        "route": [2, 1, 6, 6],
+        "type": "redirect",
+        "target_branch": "aa_radar_target_aspect"
+      }
+    },
+    "aa_radar_target_size": {
+      "normal": {
+        "action_id": "jester.radar.settings.target_size.normal",
+        "route": [2, 1, 6, 5, 1],
+        "type": "leaf"
+      },
+      "large": {
+        "action_id": "jester.radar.settings.target_size.large",
+        "route": [2, 1, 6, 5, 2],
+        "type": "leaf"
+      },
+      "small": {
+        "action_id": "jester.radar.settings.target_size.small",
+        "route": [2, 1, 6, 5, 3],
+        "type": "leaf"
+      }
+    },
+    "aa_radar_target_aspect": {
+      "beam": {
+        "action_id": "jester.radar.settings.target_aspect.beam",
+        "route": [2, 1, 6, 6, 1],
+        "type": "leaf"
+      },
+      "nose": {
+        "action_id": "jester.radar.settings.target_aspect.nose",
+        "route": [2, 1, 6, 6, 2],
+        "type": "leaf"
+      },
+      "tail": {
+        "action_id": "jester.radar.settings.target_aspect.tail",
+        "route": [2, 1, 6, 6, 3],
+        "type": "leaf"
+      }
+    },
+    "aa_radar_iff": {
+      "interrogator_mode": {
+        "action_id": "jester.radar.iff.interrogator_mode",
+        "route": [2, 1, 8, 1],
+        "type": "leaf"
+      },
+      "master_mode": {
+        "action_id": "jester.radar.iff.master_mode",
+        "route": [2, 1, 8, 2],
+        "type": "leaf"
+      },
+      "transponder_modes": {
+        "action_id": "jester.radar.iff.transponder_modes",
+        "route": [2, 1, 8, 3],
+        "type": "leaf"
+      },
+      "m3_code": {
+        "action_id": "jester.radar.iff.m3_code",
+        "route": [2, 1, 8, 4],
+        "type": "leaf"
+      },
+      "m1_code": {
+        "action_id": "jester.radar.iff.m1_code",
+        "route": [2, 1, 8, 5],
+        "type": "leaf"
+      }
+    },
+    "aa_radar_tid_wcs": {
+      "expand_collapse_tid": {
+        "action_id": "jester.radar.tid_wcs.toggle_expand_tid",
+        "route": [2, 1, 9, 1],
+        "type": "leaf"
+      },
+      "enable_disable_auto_expand": {
+        "action_id": "jester.radar.tid_wcs.toggle_auto_expand",
+        "route": [2, 1, 9, 2],
+        "type": "leaf"
+      },
+      "tid_range": {
+        "action_id": "jester.radar.tid_wcs.tid_range_jump",
+        "route": [2, 1, 9, 3],
+        "type": "redirect",
+        "target_branch": "aa_radar_tid_range_menu"
+      },
+      "tid_ground_stabilize": {
+        "action_id": "jester.radar.tid_wcs.ground_stabilize_jump",
+        "route": [2, 1, 9, 4],
+        "type": "redirect",
+        "target_branch": "aa_radar_ground_stabilize"
+      },
+      "radar_settings": {
+        "action_id": "jester.radar.tid_wcs.radar_settings_jump",
+        "route": [2, 1, 9, 5],
+        "type": "redirect",
+        "target_branch": "aa_radar_radar_settings"
+      }
+    },
+    "aa_radar_tid_range_menu": {
+      "auto": {
+        "action_id": "jester.radar.tid_range.auto",
+        "route": [2, 1, 9, 3, 1],
+        "type": "leaf"
+      },
+      "range_25nm": {
+        "action_id": "jester.radar.tid_range.25nm",
+        "route": [2, 1, 9, 3, 2],
+        "type": "leaf"
+      },
+      "range_50nm": {
+        "action_id": "jester.radar.tid_range.50nm",
+        "route": [2, 1, 9, 3, 3],
+        "type": "leaf"
+      },
+      "range_100nm": {
+        "action_id": "jester.radar.tid_range.100nm",
+        "route": [2, 1, 9, 3, 4],
+        "type": "leaf"
+      },
+      "range_200nm": {
+        "action_id": "jester.radar.tid_range.200nm",
+        "route": [2, 1, 9, 3, 5],
+        "type": "leaf"
+      },
+      "range_400nm": {
+        "action_id": "jester.radar.tid_range.400nm",
+        "route": [2, 1, 9, 3, 6],
+        "type": "leaf"
+      }
+    },
+    "aa_radar_ground_stabilize": {
+      "15s": {
+        "action_id": "jester.radar.ground_stabilize.15s",
+        "route": [2, 1, 9, 4, 1],
+        "type": "leaf"
+      },
+      "30s": {
+        "action_id": "jester.radar.ground_stabilize.30s",
+        "route": [2, 1, 9, 4, 2],
+        "type": "leaf"
+      },
+      "60s": {
+        "action_id": "jester.radar.ground_stabilize.60s",
+        "route": [2, 1, 9, 4, 3],
+        "type": "leaf"
+      },
+      "120s": {
+        "action_id": "jester.radar.ground_stabilize.120s",
+        "route": [2, 1, 9, 4, 4],
+        "type": "leaf"
+      },
+      "indefinite": {
+        "action_id": "jester.radar.ground_stabilize.indefinite",
+        "route": [2, 1, 9, 4, 5],
+        "type": "leaf"
+      }
+    },
+    "aa_radar_wvr": {
+      "vertical_scan": {
+        "action_id": "jester.radar.wvr.vertical_scan",
+        "route": [2, 3, 1],
+        "type": "leaf"
+      },
+      "boe": {
+        "action_id": "jester.radar.wvr.boe",
+        "route": [2, 3, 2],
+        "type": "leaf"
+      },
+      "beyond_visual_range": {
+        "action_id": "jester.radar.bvr_jump",
+        "route": [2, 3, 3],
+        "type": "redirect",
+        "target_branch": "aa_radar_bvr"
+      }
+    }
+  }
+}

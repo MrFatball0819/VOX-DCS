@@ -1,0 +1,13 @@
+{
+  "domain_terms": [
+    "Jester; Hot RWS; STT; P-STT; TWS; BVR; RWS; TID; TLD; WCS; NAVGRID; TACAN",
+    "Target aspect; Beam; Nose; Tail"
+  ],
+  "confusable_phrases": [
+    "Track While Scan",
+    "Break Lock/Brake Lock; Break Radar Lock/Brake Radar Lock",
+    "TID/TLD Range",
+    "Target Ahead/Enemy Target Ahead/Friendly Target Ahead",
+    "Hot RWS/Hot R W S"
+  ]
+}

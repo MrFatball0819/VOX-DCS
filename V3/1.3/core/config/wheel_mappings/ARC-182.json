@@ -1,0 +1,212 @@
+{
+  "domain": "radio",
+  "menu": "arc_182_root",
+  "center_status": "ARC-182",
+  "slots": {
+    "1": {
+      "action_id": "radio.arc_182.use_guard",
+      "route": [1, 1],
+      "type": "leaf",
+      "ui_label": "USE GUARD"
+    },
+    "2": {
+      "action_id": "radio.arc_182.use_manual",
+      "route": [1, 2],
+      "type": "leaf",
+      "ui_label": "USE MANUAL"
+    },
+    "3": {
+      "action_id": "radio.arc_182.use_channel",
+      "route": [1, 3],
+      "type": "leaf",
+      "ui_label": "USE CHANNEL"
+    },
+
+    "4": {
+      "action_id": "radio.arc_182.tune_manual",
+      "route": [1, 4],
+      "type": "sequence_input_wheel",
+      "center_status": "TUNE MANUAL",
+      "architecture": {
+        "steps": [
+          {
+            "step_name": "hundreds",
+            "primary_1_7_wheel": {
+              "1": "Digit 1",
+              "2": "Digit 2",
+              "3": "Digit 3",
+              "8": "Digit 0"
+            }
+          },
+          {
+            "step_name": "tens",
+            "primary_1_7_wheel": {
+              "1": "Digit 1",
+              "2": "Digit 2",
+              "3": "Digit 3",
+              "4": "Digit 4",
+              "5": "Digit 5",
+              "6": "Digit 6",
+              "7": "Digit 7",
+              "8": "Sub-wheel Expansion"
+            },
+            "submenu_8_wheel": {
+              "6": "Digit 0",
+              "7": "Digit 9",
+              "8": "Digit 8"
+            }
+          },
+          {
+            "step_name": "ones",
+            "primary_1_7_wheel": {
+              "1": "Digit 1",
+              "2": "Digit 2",
+              "3": "Digit 3",
+              "4": "Digit 4",
+              "5": "Digit 5",
+              "6": "Digit 6",
+              "7": "Digit 7",
+              "8": "Sub-wheel Expansion"
+            },
+            "submenu_8_wheel": {
+              "6": "Digit 0",
+              "7": "Digit 9",
+              "8": "Digit 8"
+            }
+          },
+          {
+            "step_name": "first_decimal",
+            "primary_1_7_wheel": {
+              "1": "00",
+              "2": "25",
+              "3": "50",
+              "4": "75"
+            }
+          }
+        ]
+      }
+    },
+
+    "5": {
+      "action_id": "radio.arc_182.select_channel",
+      "route": [1, 5],
+      "type": "sub_wheel",
+      "center_status": "SELECT CHANNEL",
+      "slots": {
+        "1": {
+          "action_id": "radio.arc_182.select_channel.bank_1_5",
+          "route": [1, 5, 1],
+          "type": "sub_wheel",
+          "center_status": "CH 1-5",
+          "slots": {
+            "1": { "action_id": "radio.arc_182.select_channel.ch_1", "route": [1, 5, 1, 1], "type": "leaf", "ui_label": "CH 1" },
+            "2": { "action_id": "radio.arc_182.select_channel.ch_2", "route": [1, 5, 1, 2], "type": "leaf", "ui_label": "CH 2" },
+            "3": { "action_id": "radio.arc_182.select_channel.ch_3", "route": [1, 5, 1, 3], "type": "leaf", "ui_label": "CH 3" },
+            "4": { "action_id": "radio.arc_182.select_channel.ch_4", "route": [1, 5, 1, 4], "type": "leaf", "ui_label": "CH 4" },
+            "5": { "action_id": "radio.arc_182.select_channel.ch_5", "route": [1, 5, 1, 5], "type": "leaf", "ui_label": "CH 5" }
+          }
+        },
+
+        "2": {
+          "action_id": "radio.arc_182.select_channel.bank_6_10",
+          "route": [1, 5, 2],
+          "type": "sub_wheel",
+          "center_status": "CH 6-10",
+          "slots": {
+            "1": { "action_id": "radio.arc_182.select_channel.ch_6", "route": [1, 5, 2, 1], "type": "leaf", "ui_label": "CH 6" },
+            "2": { "action_id": "radio.arc_182.select_channel.ch_7", "route": [1, 5, 2, 2], "type": "leaf", "ui_label": "CH 7" },
+            "3": { "action_id": "radio.arc_182.select_channel.ch_8", "route": [1, 5, 2, 3], "type": "leaf", "ui_label": "CH 8" },
+            "4": { "action_id": "radio.arc_182.select_channel.ch_9", "route": [1, 5, 2, 4], "type": "leaf", "ui_label": "CH 9" },
+            "5": { "action_id": "radio.arc_182.select_channel.ch_10", "route": [1, 5, 2, 5], "type": "leaf", "ui_label": "CH 10" }
+          }
+        },
+
+        "3": {
+          "action_id": "radio.arc_182.select_channel.bank_11_15",
+          "route": [1, 5, 3],
+          "type": "sub_wheel",
+          "center_status": "CH 11-15",
+          "slots": {
+            "1": { "action_id": "radio.arc_182.select_channel.ch_11", "route": [1, 5, 3, 1], "type": "leaf", "ui_label": "CH 11" },
+            "2": { "action_id": "radio.arc_182.select_channel.ch_12", "route": [1, 5, 3, 2], "type": "leaf", "ui_label": "CH 12" },
+            "3": { "action_id": "radio.arc_182.select_channel.ch_13", "route": [1, 5, 3, 3], "type": "leaf", "ui_label": "CH 13" },
+            "4": { "action_id": "radio.arc_182.select_channel.ch_14", "route": [1, 5, 3, 4], "type": "leaf", "ui_label": "CH 14" },
+            "5": { "action_id": "radio.arc_182.select_channel.ch_15", "route": [1, 5, 3, 5], "type": "leaf", "ui_label": "CH 15" }
+          }
+        },
+
+        "4": {
+          "action_id": "radio.arc_182.select_channel.bank_16_20",
+          "route": [1, 5, 4],
+          "type": "sub_wheel",
+          "center_status": "CH 16-20",
+          "slots": {
+            "1": { "action_id": "radio.arc_182.select_channel.ch_16", "route": [1, 5, 4, 1], "type": "leaf", "ui_label": "CH 16" },
+            "2": { "action_id": "radio.arc_182.select_channel.ch_17", "route": [1, 5, 4, 2], "type": "leaf", "ui_label": "CH 17" },
+            "3": { "action_id": "radio.arc_182.select_channel.ch_18", "route": [1, 5, 4, 3], "type": "leaf", "ui_label": "CH 18" },
+            "4": { "action_id": "radio.arc_182.select_channel.ch_19", "route": [1, 5, 4, 4], "type": "leaf", "ui_label": "CH 19" },
+            "5": { "action_id": "radio.arc_182.select_channel.ch_20", "route": [1, 5, 4, 5], "type": "leaf", "ui_label": "CH 20" }
+          }
+        },
+
+        "5": {
+          "action_id": "radio.arc_182.select_channel.bank_21_25",
+          "route": [1, 5, 5],
+          "type": "sub_wheel",
+          "center_status": "CH 21-25",
+          "slots": {
+            "1": { "action_id": "radio.arc_182.select_channel.ch_21", "route": [1, 5, 5, 1], "type": "leaf", "ui_label": "CH 21" },
+            "2": { "action_id": "radio.arc_182.select_channel.ch_22", "route": [1, 5, 5, 2], "type": "leaf", "ui_label": "CH 22" },
+            "3": { "action_id": "radio.arc_182.select_channel.ch_23", "route": [1, 5, 5, 3], "type": "leaf", "ui_label": "CH 23" },
+            "4": { "action_id": "radio.arc_182.select_channel.ch_24", "route": [1, 5, 5, 4], "type": "leaf", "ui_label": "CH 24" },
+            "5": { "action_id": "radio.arc_182.select_channel.ch_25", "route": [1, 5, 5, 5], "type": "leaf", "ui_label": "CH 25" }
+          }
+        },
+
+        "6": {
+          "action_id": "radio.arc_182.select_channel.bank_26_30",
+          "route": [1, 5, 6],
+          "type": "sub_wheel",
+          "center_status": "CH 26-30",
+          "slots": {
+            "1": { "action_id": "radio.arc_182.select_channel.ch_26", "route": [1, 5, 6, 1], "type": "leaf", "ui_label": "CH 26" },
+            "2": { "action_id": "radio.arc_182.select_channel.ch_27", "route": [1, 5, 6, 2], "type": "leaf", "ui_label": "CH 27" },
+            "3": { "action_id": "radio.arc_182.select_channel.ch_28", "route": [1, 5, 6, 3], "type": "leaf", "ui_label": "CH 28" },
+            "4": { "action_id": "radio.arc_182.select_channel.ch_29", "route": [1, 5, 6, 4], "type": "leaf", "ui_label": "CH 29" },
+            "5": { "action_id": "radio.arc_182.select_channel.ch_30", "route": [1, 5, 6, 5], "type": "leaf", "ui_label": "CH 30" }
+          }
+        }
+      }
+    },
+
+    "6": {
+      "action_id": "radio.arc_182.select_mode",
+      "route": [1, 6],
+      "type": "sub_wheel",
+      "center_status": "SELECT MODE",
+      "slots": {
+        "1": { "action_id": "radio.arc_182.select_mode.mode_off", "route": [1, 6, 1], "type": "leaf", "ui_label": "MODE OFF" },
+        "2": { "action_id": "radio.arc_182.select_mode.mode_tr", "route": [1, 6, 2], "type": "leaf", "ui_label": "MODE TR" },
+        "3": { "action_id": "radio.arc_182.select_mode.mode_tr_g", "route": [1, 6, 3], "type": "leaf", "ui_label": "MODE TR/G" },
+        "4": { "action_id": "radio.arc_182.select_mode.mode_df", "route": [1, 6, 4], "type": "leaf", "ui_label": "MODE DF" },
+        "5": { "action_id": "radio.arc_182.select_mode.mode_test", "route": [1, 6, 5], "type": "leaf", "ui_label": "MODE TEST" }
+      }
+    },
+
+    "7": {
+      "action_id": "radio.arc_182.tune_atc",
+      "route": [1, 7],
+      "type": "sub_wheel",
+      "center_status": "TUNE ATC",
+      "slots": {}
+    },
+
+    "8": {
+      "action_id": "radio.arc_182.tune_tac",
+      "route": [1, 8],
+      "type": "sub_wheel",
+      "center_status": "TUNE TAC",
+      "slots": {}
+    }
+  }
+}

@@ -1,0 +1,304 @@
+{
+  "version": "1.0.0",
+  "domain": "utility",
+  "menu": "crew_contract_root",
+  "root_state": {
+    "state_key": "jester_active_status",
+    "inactive_state": "inactive",
+    "inactive_action_id": "utility.crew_contract.enable",
+    "inactive_blocked_intent_synonyms": [
+      "set inactive",
+      "disable jester",
+      "deactivate jester",
+      "turn jester off",
+      "set no talking",
+      "silence jester",
+      "stop jester talking",
+      "set talking",
+      "let jester talk",
+      "enable jester speech",
+      "set eject both",
+      "eject both",
+      "set eject rio only",
+      "rio only ejection",
+      "disable landing callouts",
+      "enable landing callouts",
+      "enable auto expand",
+      "disable auto expand",
+      "disable auto vid",
+      "enable auto vid",
+      "treat no reply as bandit",
+      "no reply bandit",
+      "treat no reply as bogey",
+      "no reply bogey"
+    ]
+  },
+  "slots": {
+    "1": {
+      "action_id": "utility.crew_contract.enable",
+      "route": [1],
+      "type": "leaf",
+      "state_key": "jester_active_status",
+      "omit_when_state_unmatched": true,
+      "state_transition": {
+        "inactive": "active"
+      },
+      "state_variants": {
+        "inactive": {
+          "ui_label": "Enable",
+          "intent_synonyms": [
+            "enable jester",
+            "set active",
+            "reactivate jester",
+            "turn jester on"
+          ]
+        }
+      }
+    },
+    "8": {
+      "action_id": "utility.crew_contract",
+      "route": [8],
+      "type": "sub_wheel",
+      "ui_label": "Crew Contract",
+      "state_key": "jester_active_status",
+      "omit_when_state_unmatched": true,
+      "state_variants": {
+        "active": {
+          "intent_synonyms": ["crew settings", "crew options"],
+          "blocked_intent_synonyms": [
+            "enable jester",
+            "set active",
+            "reactivate jester",
+            "turn jester on"
+          ],
+          "slots": {
+            "1": {
+              "action_id": "utility.crew_contract.active_toggle",
+              "route": [8, 1],
+              "type": "leaf",
+              "state_key": "jester_active_status",
+              "strict_intent": true,
+              "state_transition": {
+                "active": "inactive",
+                "inactive": "active"
+              },
+              "state_variants": {
+                "active": {
+                  "ui_label": "Set Inactive",
+                  "blocked_intent_synonyms": [
+                    "enable jester",
+                    "set active",
+                    "reactivate jester",
+                    "turn jester on"
+                  ],
+                  "intent_synonyms": [
+                    "set inactive",
+                    "disable jester",
+                    "deactivate jester",
+                    "turn jester off"
+                  ]
+                },
+                "inactive": {
+                  "ui_label": "Enable Jester",
+                  "blocked_intent_synonyms": [
+                    "set inactive",
+                    "disable jester",
+                    "deactivate jester",
+                    "turn jester off"
+                  ],
+                  "intent_synonyms": [
+                    "enable jester",
+                    "set active",
+                    "reactivate jester",
+                    "turn jester on"
+                  ]
+                }
+              }
+            },
+            "2": {
+              "action_id": "utility.crew_contract.talking_toggle",
+              "route": [8, 2],
+              "type": "leaf",
+              "state_key": "crew_contract_talking",
+              "strict_intent": true,
+              "state_transition": {
+                "SET_NO_TALKING": "SET_TALKING",
+                "SET_TALKING": "SET_NO_TALKING"
+              },
+              "intent_description": "Toggle between talking and no talking.",
+              "state_variants": {
+                "SET_NO_TALKING": {
+                  "ui_label": "Set No Talking",
+                  "blocked_intent_synonyms": [
+                    "set talking",
+                    "let jester talk",
+                    "enable jester speech"
+                  ],
+                  "intent_synonyms": [
+                    "set no talking",
+                    "silence jester",
+                    "stop jester talking"
+                  ]
+                },
+                "SET_TALKING": {
+                  "ui_label": "Set Talking",
+                  "blocked_intent_synonyms": [
+                    "set no talking",
+                    "silence jester",
+                    "stop jester talking"
+                  ],
+                  "intent_synonyms": [
+                    "set talking",
+                    "let jester talk",
+                    "enable jester speech"
+                  ]
+                }
+              }
+            },
+            "3": {
+              "action_id": "utility.crew_contract.eject_mode_toggle",
+              "route": [8, 3],
+              "type": "leaf",
+              "state_key": "crew_contract_ejection",
+              "strict_intent": true,
+              "state_transition": {
+                "SET_EJECT_BOTH": "SET_EJECT_RIO_ONLY",
+                "SET_EJECT_RIO_ONLY": "SET_EJECT_BOTH"
+              },
+              "intent_description": "Toggle ejection mode between eject both crew members and RIO only.",
+              "state_variants": {
+                "SET_EJECT_BOTH": {
+                  "ui_label": "Set Eject Both",
+                  "blocked_intent_synonyms": [
+                    "set eject rio only",
+                    "rio only ejection"
+                  ],
+                  "intent_synonyms": ["set eject both", "eject both"]
+                },
+                "SET_EJECT_RIO_ONLY": {
+                  "ui_label": "Set Eject RIO Only",
+                  "blocked_intent_synonyms": [
+                    "set eject both",
+                    "eject both"
+                  ],
+                  "intent_synonyms": [
+                    "set eject rio only",
+                    "rio only ejection"
+                  ]
+                }
+              }
+            },
+            "4": {
+              "action_id": "utility.crew_contract.landing_callouts_toggle",
+              "route": [8, 4],
+              "type": "leaf",
+              "state_key": "crew_contract_landing_callouts",
+              "strict_intent": true,
+              "state_transition": {
+                "DISABLE_LANDING_CALLOUTS": "ENABLE_LANDING_CALLOUTS",
+                "ENABLE_LANDING_CALLOUTS": "DISABLE_LANDING_CALLOUTS"
+              },
+              "intent_description": "Toggle landing callouts between enabled and disabled.",
+              "state_variants": {
+                "DISABLE_LANDING_CALLOUTS": {
+                  "ui_label": "Disable Landing Callouts",
+                  "blocked_intent_synonyms": ["enable landing callouts"],
+                  "intent_synonyms": ["disable landing callouts"]
+                },
+                "ENABLE_LANDING_CALLOUTS": {
+                  "ui_label": "Enable Landing Callouts",
+                  "blocked_intent_synonyms": ["disable landing callouts"],
+                  "intent_synonyms": ["enable landing callouts"]
+                }
+              }
+            },
+            "5": {
+              "action_id": "utility.crew_contract.auto_expand_toggle",
+              "route": [8, 5],
+              "type": "leaf",
+              "state_key": "crew_contract_auto_expand",
+              "strict_intent": true,
+              "state_transition": {
+                "ENABLE_AUTO_EXPAND": "DISABLE_AUTO_EXPAND",
+                "DISABLE_AUTO_EXPAND": "ENABLE_AUTO_EXPAND"
+              },
+              "intent_description": "Toggle automatic TID expansion between enabled and disabled.",
+              "state_variants": {
+                "ENABLE_AUTO_EXPAND": {
+                  "ui_label": "Enable Auto Expand",
+                  "blocked_intent_synonyms": ["disable auto expand"],
+                  "intent_synonyms": ["enable auto expand"]
+                },
+                "DISABLE_AUTO_EXPAND": {
+                  "ui_label": "Disable Auto Expand",
+                  "blocked_intent_synonyms": ["enable auto expand"],
+                  "intent_synonyms": ["disable auto expand"]
+                }
+              }
+            },
+            "6": {
+              "action_id": "utility.crew_contract.auto_vid_toggle",
+              "route": [8, 6],
+              "type": "leaf",
+              "state_key": "crew_contract_auto_vid",
+              "strict_intent": true,
+              "state_transition": {
+                "DISABLE_AUTO_VID": "ENABLE_AUTO_VID",
+                "ENABLE_AUTO_VID": "DISABLE_AUTO_VID"
+              },
+              "intent_description": "Toggle automatic visual identification between enabled and disabled.",
+              "state_variants": {
+                "DISABLE_AUTO_VID": {
+                  "ui_label": "Disable Auto VID",
+                  "blocked_intent_synonyms": ["enable auto vid"],
+                  "intent_synonyms": ["disable auto vid"]
+                },
+                "ENABLE_AUTO_VID": {
+                  "ui_label": "Enable Auto VID",
+                  "blocked_intent_synonyms": ["disable auto vid"],
+                  "intent_synonyms": ["enable auto vid"]
+                }
+              }
+            },
+            "7": {
+              "action_id": "utility.crew_contract.no_reply_bandit_toggle",
+              "route": [8, 7],
+              "type": "leaf",
+              "state_key": "crew_contract_no_reply",
+              "strict_intent": true,
+              "state_transition": {
+                "TREAT_NO_REPLY_AS_BANDIT": "TREAT_NO_REPLY_AS_BOGEY",
+                "TREAT_NO_REPLY_AS_BOGEY": "TREAT_NO_REPLY_AS_BANDIT"
+              },
+              "intent_description": "Toggle no-reply classification between bandit and bogey.",
+              "state_variants": {
+                "TREAT_NO_REPLY_AS_BANDIT": {
+                  "ui_label": "Treat No-Reply as Bandit",
+                  "blocked_intent_synonyms": [
+                    "treat no reply as bogey",
+                    "no reply bogey"
+                  ],
+                  "intent_synonyms": [
+                    "treat no reply as bandit",
+                    "no reply bandit"
+                  ]
+                },
+                "TREAT_NO_REPLY_AS_BOGEY": {
+                  "ui_label": "Treat No-Reply as Bogey",
+                  "blocked_intent_synonyms": [
+                    "treat no reply as bandit",
+                    "no reply bandit"
+                  ],
+                  "intent_synonyms": [
+                    "treat no reply as bogey",
+                    "no reply bogey"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "version": "1.0.0",
+  "shared_sub_wheels": {
+    "standard_base10_digit": {
+      "page_1": { "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7 },
+      "next_page_key": 8,
+      "page_2": { "8": 8, "9": 7, "0": 6 }
+    }
+  }
+}
