@@ -1,0 +1,36 @@
+{
+  "_comment": "Put the intended word or phrase first, then list the transcript variants to replace with it. These are vocabulary corrections, not command aliases.",
+  "words": {
+    "jester": [
+      "test to",
+      "adjuster",
+      "adjust to",
+      "chester",
+      "chest",
+      "testa",
+      "test a",
+      "just a"
+    ],
+    "hot rws": [
+      "hot lws"
+    ],
+    "radar": [
+      "read the"
+    ],
+    "break lock": [
+      "brake lock"
+    ],
+    "break radar lock": [
+      "brake radar lock"
+    ],
+    "tid range": [
+      "tld range"
+    ],
+    "nm": [
+      "logical miles",
+      "nmr",
+      "nautica miles",
+      "nautical mile"
+    ]
+  }
+}

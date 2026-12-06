@@ -1,0 +1,44 @@
+{
+  "domain": "navigation",
+  "root_key": 5,
+  "nodes": {
+    "select_steerpoint": {
+      "base_sequence": [5, 1],
+      "handler": "slot_selection"
+    },
+    "restore_steerpoint": {
+      "base_sequence": [5, 2],
+      "is_leaf": true
+    },
+    "manual_coordinate_entry": {
+      "base_sequence": [5, 3],
+      "handler": "coordinate_entry_18step"
+    },
+    "steerpoint_from_map": {
+      "base_sequence": [5, 4],
+      "is_dynamic": true
+    },
+    "tacan_bridge": {
+      "base_sequence": [5, 5],
+      "sub_wheels": {
+        "select_mode": [5, 5, 1],
+        "tune_channel": { "sequence": [5, 5, 2], "handler": "tacan_bounded_entry" },
+        "tune_ground": { "sequence": [5, 5, 3], "is_dynamic": true },
+        "tune_tactical": { "sequence": [5, 5, 4], "is_dynamic": true }
+      }
+    },
+    "nav_grid": {
+      "base_sequence": [5, 6],
+      "sub_wheels": {
+        "toggle": [5, 6, 1],
+        "manual_ref": { "sequence": [5, 6, 2], "handler": "coordinate_entry_18step" },
+        "map_ref": { "sequence": [5, 6, 3], "is_dynamic": true },
+        "relative_heading": [5, 6, 4],
+        "absolute_heading": [5, 6, 5],
+        "coverage": [5, 6, 6],
+        "sectors": [5, 6, 7],
+        "center_aircraft": [5, 6, 8]
+      }
+    }
+  }
+}

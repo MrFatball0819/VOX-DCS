@@ -1,0 +1,84 @@
+{
+  "version": "1.0.0",
+  "module": "DCS_F14_Jester",
+  "bindings": [
+    {
+      "action_id": "radio.arc182.tune_manual",
+      "base_sequence": [1, 4],
+      "route_alias": "arc182_manual_tuning",
+      "sub_wheels": {
+        "hundreds": {
+          "1": 1,
+          "2": 2,
+          "3": 3,
+          "0": 8
+        },
+        "single_digit": {
+          "page_1": {
+            "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7
+          },
+          "next_page_key": 8,
+          "page_2": {
+            "8": 8, "9": 7, "0": 6
+          }
+        },
+        "last_two_decimals": {
+          "00": 1,
+          "25": 2,
+          "50": 3,
+          "75": 4
+        }
+      }
+    },
+    {
+      "action_id": "radio.arc182.select_preset",
+      "sequence": [1, 1],
+      "route_alias": "radio_top_preset"
+    },
+    {
+      "action_id": "radio.tac.tune",
+      "sequence": [1, 8],
+      "route_alias": "radio_top_shortcut"
+    },
+    {
+      "action_id": "radio.tac.tune",
+      "sequence": [5, 5, 4],
+      "route_alias": "navigation_sub_radio_tac"
+    },
+    {
+      "action_id": "radar.a2a.set_mode",
+      "sequence": [2, 1],
+      "route_alias": "a2a_radar_modes"
+    },
+    {
+      "action_id": "radar.a2a.set_elevation",
+      "sequence": [2, 3],
+      "route_alias": "a2a_radar_elevation"
+    },
+    {
+      "action_id": "radar.tid.set_range",
+      "sequence": [3, 3],
+      "route_alias": "tid_range_control"
+    },
+    {
+      "action_id": "radar.tid.set_mode",
+      "sequence": [3, 1],
+      "route_alias": "tid_display_mode"
+    },
+    {
+      "action_id": "nav.tacan.tune_ground",
+      "sequence": [5, 5, 3],
+      "route_alias": "navigation_tacan_manual"
+    },
+    {
+      "action_id": "nav.tacan.set_mode",
+      "sequence": [5, 5, 1],
+      "route_alias": "navigation_tacan_mode"
+    },
+    {
+      "action_id": "nav.steerpoint.select",
+      "sequence": [5, 1],
+      "route_alias": "navigation_steerpoints"
+    }
+  ]
+}

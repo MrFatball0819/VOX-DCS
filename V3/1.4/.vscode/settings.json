@@ -1,0 +1,9 @@
+{
+  "python-envs.defaultEnvManager": "ms-python.python:system",
+  "python.defaultInterpreterPath": "D:/DCS copilot/vox-dcs/.venv/Scripts/python.exe",
+  "python.interpreterPath": "D:/DCS copilot/vox-dcs/.venv/Scripts/python.exe",
+  "terminal.integrated.env.windows": {
+    "PATH": "D:/DCS copilot/vox-dcs/.venv/Scripts;${env:PATH}"
+  },
+  "python.terminal.activateEnvInCurrentTerminal": true
+}

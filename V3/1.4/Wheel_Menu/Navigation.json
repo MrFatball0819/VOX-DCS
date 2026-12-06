@@ -1,0 +1,200 @@
+{
+  "version": "1.0.0",
+  "domain": "navigation",
+  "menu": "utility_root",
+  "slots": {
+    "5": {
+      "action_id": "navigation.menu",
+      "route": [5],
+      "type": "sub_wheel",
+      "ui_label": "Navigation",
+      "slots": {
+            "1": {
+              "action_id": "navigation.select_destination_steerpoint",
+              "route": [5, 1],
+              "type": "sub_wheel",
+              "ui_label": "Select Destination Steerpoint",
+              "slots": {
+                "1": { "action_id": "navigation.select_destination.wpt1", "route": [5, 1, 1], "type": "leaf", "ui_label": "WPT 1" },
+                "2": { "action_id": "navigation.select_destination.wpt2", "route": [5, 1, 2], "type": "leaf", "ui_label": "WPT 2" },
+                "3": { "action_id": "navigation.select_destination.wpt3", "route": [5, 1, 3], "type": "leaf", "ui_label": "WPT 3" },
+                "4": { "action_id": "navigation.select_destination.fixed_point", "route": [5, 1, 4], "type": "leaf", "ui_label": "Fixed Point" },
+                "5": { "action_id": "navigation.select_destination.initial_point", "route": [5, 1, 5], "type": "leaf", "ui_label": "Initial Point" },
+                "6": { "action_id": "navigation.select_destination.surface_target", "route": [5, 1, 6], "type": "leaf", "ui_label": "Surface Target" },
+                "7": { "action_id": "navigation.select_destination.home_base", "route": [5, 1, 7], "type": "leaf", "ui_label": "Home Base" },
+                "8": { "action_id": "navigation.select_destination.man", "route": [5, 1, 8], "type": "leaf", "ui_label": "MAN" }
+              }
+            },
+            "2": {
+              "action_id": "navigation.restore_mission_steerpoint",
+              "route": [5, 2],
+              "type": "sub_wheel",
+              "ui_label": "Restore Mission Steerpoint",
+              "slots": {
+                "1": { "action_id": "navigation.restore_mission.wpt1", "route": [5, 2, 1], "type": "leaf", "ui_label": "WPT 1" },
+                "2": { "action_id": "navigation.restore_mission.wpt2", "route": [5, 2, 2], "type": "leaf", "ui_label": "WPT 2" },
+                "3": { "action_id": "navigation.restore_mission.wpt3", "route": [5, 2, 3], "type": "leaf", "ui_label": "WPT 3" },
+                "4": { "action_id": "navigation.restore_mission.fixed_point", "route": [5, 2, 4], "type": "leaf", "ui_label": "Fixed Point" },
+                "5": { "action_id": "navigation.restore_mission.initial_point", "route": [5, 2, 5], "type": "leaf", "ui_label": "Initial Point" },
+                "6": { "action_id": "navigation.restore_mission.surface_target", "route": [5, 2, 6], "type": "leaf", "ui_label": "Surface Target" },
+                "7": { "action_id": "navigation.restore_mission.home_base", "route": [5, 2, 7], "type": "leaf", "ui_label": "Home Base" },
+                "8": {
+                  "action_id": "navigation.restore_mission.more_steerpoints",
+                  "route": [5, 2, 8],
+                  "type": "sub_wheel",
+                  "ui_label": "More Steerpoints",
+                  "slots": {
+                    "1": { "action_id": "navigation.restore_mission.defense_point", "route": [5, 2, 8, 1], "type": "leaf", "ui_label": "Defense Point" },
+                    "2": { "action_id": "navigation.restore_mission.hostile_area", "route": [5, 2, 8, 2], "type": "leaf", "ui_label": "Hostile Area" }
+                  }
+                }
+              }
+            },
+            "3": {
+              "action_id": "navigation.manual_enter_steerpoint",
+              "route": [5, 3],
+              "type": "sub_wheel",
+              "ui_label": "Manual Enter Steerpoint",
+              "slots": {
+                "1": { "action_id": "navigation.manual_enter.wpt1", "route": [5, 3, 1], "type": "sequence_input_wheel", "ui_label": "WPT 1" },
+                "2": { "action_id": "navigation.manual_enter.wpt2", "route": [5, 3, 2], "type": "sequence_input_wheel", "ui_label": "WPT 2" },
+                "3": { "action_id": "navigation.manual_enter.wpt3", "route": [5, 3, 3], "type": "sequence_input_wheel", "ui_label": "WPT 3" },
+                "4": { "action_id": "navigation.manual_enter.fixed_point", "route": [5, 3, 4], "type": "sequence_input_wheel", "ui_label": "Fixed Point" },
+                "5": { "action_id": "navigation.manual_enter.initial_point", "route": [5, 3, 5], "type": "sequence_input_wheel", "ui_label": "Initial Point" },
+                "6": { "action_id": "navigation.manual_enter.surface_target", "route": [5, 3, 6], "type": "sequence_input_wheel", "ui_label": "Surface Target" },
+                "7": { "action_id": "navigation.manual_enter.home_base", "route": [5, 3, 7], "type": "sequence_input_wheel", "ui_label": "Home Base" },
+                "8": {
+                  "action_id": "navigation.manual_enter.more_steerpoints",
+                  "route": [5, 3, 8],
+                  "type": "sub_wheel",
+                  "ui_label": "More Steerpoints",
+                  "slots": {
+                    "1": { "action_id": "navigation.manual_enter.defense_point", "route": [5, 3, 8, 1], "type": "sequence_input_wheel", "ui_label": "Defense Point" },
+                    "2": { "action_id": "navigation.manual_enter.hostile_area", "route": [5, 3, 8, 2], "type": "sequence_input_wheel", "ui_label": "Hostile Area" }
+                  }
+                }
+              }
+            },
+            "4": {
+              "action_id": "navigation.steerpoint_from_map",
+              "route": [5, 4],
+              "type": "sub_wheel",
+              "ui_label": "Steerpoint From Map",
+              "slots": {
+                "1": { "action_id": "navigation.map.wpt1", "route": [5, 4, 1], "type": "leaf", "ui_label": "WPT 1" },
+                "2": { "action_id": "navigation.map.wpt2", "route": [5, 4, 2], "type": "leaf", "ui_label": "WPT 2" },
+                "3": { "action_id": "navigation.map.wpt3", "route": [5, 4, 3], "type": "leaf", "ui_label": "WPT 3" },
+                "4": { "action_id": "navigation.map.fixed_point", "route": [5, 4, 4], "type": "leaf", "ui_label": "Fixed Point" },
+                "5": { "action_id": "navigation.map.initial_point", "route": [5, 4, 5], "type": "leaf", "ui_label": "Initial Point" },
+                "6": { "action_id": "navigation.map.surface_target", "route": [5, 4, 6], "type": "leaf", "ui_label": "Surface Target" },
+                "7": { "action_id": "navigation.map.home_base", "route": [5, 4, 7], "type": "leaf", "ui_label": "Home Base" },
+                "8": {
+                  "action_id": "navigation.map.more_steerpoints",
+                  "route": [5, 4, 8],
+                  "type": "sub_wheel",
+                  "ui_label": "More Steerpoints",
+                  "slots": {
+                    "1": { "action_id": "navigation.map.defense_point", "route": [5, 4, 8, 1], "type": "leaf", "ui_label": "Defense Point" },
+                    "2": { "action_id": "navigation.map.hostile_area", "route": [5, 4, 8, 2], "type": "leaf", "ui_label": "Hostile Area" }
+                  }
+                }
+              }
+            },
+            "5": {
+              "action_id": "navigation.tacan",
+              "route": [5, 5],
+              "type": "sub_wheel",
+              "ui_label": "TACAN",
+              "slots": {
+                "1": {
+                  "action_id": "navigation.tacan.select_mode",
+                  "route": [5, 5, 1],
+                  "type": "sub_wheel",
+                  "ui_label": "Select Mode",
+                  "slots": {
+                    "1": { "action_id": "navigation.tacan.mode_off", "route": [5, 5, 1, 1], "type": "leaf", "ui_label": "Mode Off" },
+                    "2": { "action_id": "navigation.tacan.mode_rec", "route": [5, 5, 1, 2], "type": "leaf", "ui_label": "Mode REC" },
+                    "3": { "action_id": "navigation.tacan.mode_tr", "route": [5, 5, 1, 3], "type": "leaf", "ui_label": "Mode T/R" },
+                    "4": { "action_id": "navigation.tacan.mode_aa", "route": [5, 5, 1, 4], "type": "leaf", "ui_label": "Mode A/A" },
+                    "5": { "action_id": "navigation.tacan.mode_bcn", "route": [5, 5, 1, 5], "type": "leaf", "ui_label": "Mode BCN" }
+                  }
+                },
+                "2": { "action_id": "navigation.tacan.select_channel", "route": [5, 5, 2], "type": "sequence_input_wheel", "ui_label": "Select Channel" },
+                "3": { "action_id": "navigation.tacan.tune_ground_station", "route": [5, 5, 3], "type": "dynamic_list", "ui_label": "Tune Ground Station" },
+                "4": { "action_id": "navigation.tacan.tune_tac", "route": [5, 5, 4], "type": "dynamic_list", "ui_label": "Tune TAC" }
+              }
+            },
+            "6": {
+              "action_id": "navigation.navigation_grid",
+              "route": [5, 6],
+              "type": "sub_wheel",
+              "ui_label": "Navigation Grid",
+              "slots": {
+                "1": { "action_id": "navigation.grid.enable", "route": [5, 6, 1], "type": "toggle", "ui_label": "Enable NAVGRID" },
+                "2": { "action_id": "navigation.grid.manual_enter_reference", "route": [5, 6, 2], "type": "sequence_input_wheel", "ui_label": "Manual Enter NAVGRID Reference" },
+                "3": { "action_id": "navigation.grid.reference_from_map", "route": [5, 6, 3], "type": "dynamic_list", "ui_label": "NAVGRID Reference From Map" },
+                "4": {
+                  "action_id": "navigation.grid.heading_relative",
+                  "route": [5, 6, 4],
+                  "type": "sub_wheel",
+                  "ui_label": "Grid Heading Relative",
+                  "slots": {
+                    "1": { "action_id": "navigation.grid.heading_relative.plus_180", "route": [5, 6, 4, 1], "type": "leaf", "ui_label": "Plus 180 Degrees" },
+                    "2": { "action_id": "navigation.grid.heading_relative.plus_30", "route": [5, 6, 4, 2], "type": "leaf", "ui_label": "Plus 30 Degrees" },
+                    "3": { "action_id": "navigation.grid.heading_relative.plus_90", "route": [5, 6, 4, 3], "type": "leaf", "ui_label": "Plus 90 Degrees" },
+                    "4": { "action_id": "navigation.grid.heading_relative.plus_120", "route": [5, 6, 4, 4], "type": "leaf", "ui_label": "Plus 120 Degrees" },
+                    "5": { "action_id": "navigation.grid.heading_relative.plus_180_alt", "route": [5, 6, 4, 5], "type": "leaf", "ui_label": "Plus 180 Degrees" },
+                    "6": { "action_id": "navigation.grid.heading_relative.minus_120", "route": [5, 6, 4, 6], "type": "leaf", "ui_label": "Minus 120 Degrees" },
+                    "7": { "action_id": "navigation.grid.heading_relative.minus_90", "route": [5, 6, 4, 7], "type": "leaf", "ui_label": "Minus 90 Degrees" },
+                    "8": { "action_id": "navigation.grid.heading_relative.minus_30", "route": [5, 6, 4, 8], "type": "leaf", "ui_label": "Minus 30 Degrees" }
+                  }
+                },
+                "5": {
+                  "action_id": "navigation.grid.heading_absolute",
+                  "route": [5, 6, 5],
+                  "type": "sub_wheel",
+                  "ui_label": "Grid Heading Absolute",
+                  "slots": {
+                    "1": { "action_id": "navigation.grid.heading_absolute.0", "route": [5, 6, 5, 1], "type": "leaf", "ui_label": "0 Degrees" },
+                    "2": { "action_id": "navigation.grid.heading_absolute.45", "route": [5, 6, 5, 2], "type": "leaf", "ui_label": "45 Degrees" },
+                    "4": { "action_id": "navigation.grid.heading_absolute.135", "route": [5, 6, 5, 4], "type": "leaf", "ui_label": "135 Degrees" },
+                    "5": { "action_id": "navigation.grid.heading_absolute.180", "route": [5, 6, 5, 5], "type": "leaf", "ui_label": "180 Degrees" },
+                    "6": { "action_id": "navigation.grid.heading_absolute.225", "route": [5, 6, 5, 6], "type": "leaf", "ui_label": "225 Degrees" },
+                    "7": { "action_id": "navigation.grid.heading_absolute.270", "route": [5, 6, 5, 7], "type": "leaf", "ui_label": "270 Degrees" },
+                    "8": { "action_id": "navigation.grid.heading_absolute.315", "route": [5, 6, 5, 8], "type": "leaf", "ui_label": "315 Degrees" }
+                  }
+                },
+                "6": {
+                  "action_id": "navigation.grid.coverage",
+                  "route": [5, 6, 6],
+                  "type": "sub_wheel",
+                  "ui_label": "Grid Coverage",
+                  "slots": {
+                    "1": { "action_id": "navigation.grid.coverage.30", "route": [5, 6, 6, 1], "type": "leaf", "ui_label": "30 Degrees" },
+                    "2": { "action_id": "navigation.grid.coverage.60", "route": [5, 6, 6, 2], "type": "leaf", "ui_label": "60 Degrees" },
+                    "3": { "action_id": "navigation.grid.coverage.90", "route": [5, 6, 6, 3], "type": "leaf", "ui_label": "90 Degrees" },
+                    "4": { "action_id": "navigation.grid.coverage.120", "route": [5, 6, 6, 4], "type": "leaf", "ui_label": "120 Degrees" },
+                    "5": { "action_id": "navigation.grid.coverage.180", "route": [5, 6, 6, 5], "type": "leaf", "ui_label": "180 Degrees" }
+                  }
+                },
+                "7": {
+                  "action_id": "navigation.grid.sectors",
+                  "route": [5, 6, 7],
+                  "type": "sub_wheel",
+                  "ui_label": "Grid Sectors",
+                  "slots": {
+                    "1": { "action_id": "navigation.grid.sectors.1", "route": [5, 6, 7, 1], "type": "leaf", "ui_label": "1 Sector" },
+                    "2": { "action_id": "navigation.grid.sectors.2", "route": [5, 6, 7, 2], "type": "leaf", "ui_label": "2 Sectors" },
+                    "3": { "action_id": "navigation.grid.sectors.3", "route": [5, 6, 7, 3], "type": "leaf", "ui_label": "3 Sectors" },
+                    "4": { "action_id": "navigation.grid.sectors.4", "route": [5, 6, 7, 4], "type": "leaf", "ui_label": "4 Sectors" },
+                    "5": { "action_id": "navigation.grid.sectors.5", "route": [5, 6, 7, 5], "type": "leaf", "ui_label": "5 Sectors" },
+                    "6": { "action_id": "navigation.grid.sectors.6", "route": [5, 6, 7, 6], "type": "leaf", "ui_label": "6 Sectors" }
+                  }
+                },
+                "8": { "action_id": "navigation.grid.center_aircraft", "route": [5, 6, 8], "type": "leaf", "ui_label": "Center Aircraft" }
+              }
+            }
+      }
+    }
+  }
+}

@@ -1,0 +1,136 @@
+{
+  "domain": "utility",
+  "branches": {
+    "crew_contract": {
+      "action_id": "utility.crew_contract",
+      "route": [8],
+      "type": "state_dependent_wheel",
+      "state_key": "jester_active_status",
+      "initial_mission_state": "active",
+      "states": {
+        "inactive": {
+          "slots": {
+            "set_active": {
+              "action_id": "utility.crew_contract.set_active",
+              "ui_label": "SET ACTIVE",
+              "route": [8, 1],
+              "type": "leaf",
+              "state_impact": {
+                "jester_active_status": "active"
+              }
+            }
+          }
+        },
+        "active": {
+          "slots": {
+            "set_inactive": {
+              "action_id": "utility.crew_contract.set_inactive",
+              "ui_label": "SET INACTIVE",
+              "route": [8, 1],
+              "type": "leaf",
+              "state_impact": {
+                "jester_active_status": "inactive"
+              }
+            },
+            "talking_toggle": {
+              "action_id": "utility.crew_contract.talking_toggle",
+              "route": [8, 2],
+              "type": "state_tracked_toggle",
+              "initial_mission_state": "SET_NO_TALKING",
+              "states": {
+                "SET_NO_TALKING": {
+                  "ui_label": "SET NO TALKING",
+                  "next_state": "SET_TALKING"
+                },
+                "SET_TALKING": {
+                  "ui_label": "SET TALKING",
+                  "next_state": "SET_NO_TALKING"
+                }
+              }
+            },
+            "eject_mode_toggle": {
+              "action_id": "utility.crew_contract.eject_mode_toggle",
+              "route": [8, 3],
+              "type": "state_tracked_toggle",
+              "initial_mission_state": "SET_EJECT_BOTH",
+              "states": {
+                "SET_EJECT_BOTH": {
+                  "ui_label": "SET EJECT BOTH",
+                  "next_state": "SET_EJECT_RIO_ONLY"
+                },
+                "SET_EJECT_RIO_ONLY": {
+                  "ui_label": "SET EJECT RIO ONLY",
+                  "next_state": "SET_EJECT_BOTH"
+                }
+              }
+            },
+            "landing_callouts_toggle": {
+              "action_id": "utility.crew_contract.landing_callouts_toggle",
+              "route": [8, 4],
+              "type": "state_tracked_toggle",
+              "initial_mission_state": "DISABLE_LANDING_CALLOUTS",
+              "states": {
+                "DISABLE_LANDING_CALLOUTS": {
+                  "ui_label": "DISABLE LANDING CALLOUTS",
+                  "next_state": "ENABLE_LANDING_CALLOUTS"
+                },
+                "ENABLE_LANDING_CALLOUTS": {
+                  "ui_label": "ENABLE LANDING CALLOUTS",
+                  "next_state": "DISABLE_LANDING_CALLOUTS"
+                }
+              }
+            },
+            "auto_expand_toggle": {
+              "action_id": "utility.crew_contract.auto_expand_toggle",
+              "route": [8, 5],
+              "type": "state_tracked_toggle",
+              "initial_mission_state": "ENABLE_AUTO_EXPAND",
+              "states": {
+                "ENABLE_AUTO_EXPAND": {
+                  "ui_label": "ENABLE AUTO EXPAND",
+                  "next_state": "DISABLE_AUTO_EXPAND"
+                },
+                "DISABLE_AUTO_EXPAND": {
+                  "ui_label": "DISABLE AUTO EXPAND",
+                  "next_state": "ENABLE_AUTO_EXPAND"
+                }
+              }
+            },
+            "auto_vid_toggle": {
+              "action_id": "utility.crew_contract.auto_vid_toggle",
+              "route": [8, 6],
+              "type": "state_tracked_toggle",
+              "initial_mission_state": "DISABLE_AUTO_VID",
+              "states": {
+                "DISABLE_AUTO_VID": {
+                  "ui_label": "DISABLE AUTO VID",
+                  "next_state": "ENABLE_AUTO_VID"
+                },
+                "ENABLE_AUTO_VID": {
+                  "ui_label": "ENABLE AUTO VID",
+                  "next_state": "DISABLE_AUTO_VID"
+                }
+              }
+            },
+            "no_reply_bandit_toggle": {
+              "action_id": "utility.crew_contract.no_reply_bandit_toggle",
+              "route": [8, 7],
+              "type": "state_tracked_toggle",
+              "initial_mission_state": "TREAT_NO_REPLY_AS_BANDIT",
+              "states": {
+                "TREAT_NO_REPLY_AS_BANDIT": {
+                  "ui_label": "TREAT NO-REPLY AS BANDIT",
+                  "next_state": "TREAT_NO_REPLY_AS_BOGEY"
+                },
+                "TREAT_NO_REPLY_AS_BOGEY": {
+                  "ui_label": "TREAT NO-REPLY AS BOGEY",
+                  "next_state": "TREAT_NO_REPLY_AS_BANDIT"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

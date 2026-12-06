@@ -1,0 +1,343 @@
+Jester root Menu
+	Radio
+		1: AN/ARC-182
+			1: use guard
+				leaf
+			2: use manual
+				leaf
+			3: use channel
+				leaf
+			4: tune manual
+				input
+			5: select channel
+				dynamic menu
+			6: select mode
+				1: mode off
+					leaf
+				2: mode TR
+					leaf
+				3: mode TR/G
+					leaf
+				4: mode DF
+					leaf
+				5: mode TEST
+					leaf
+				6: modulation
+					toggle
+			7: tune atc
+				dynamic menu
+			8: tune tac
+				dynamic menu
+		7: Data Link
+			1: set mode
+				1: Tactical datalink system
+					leaf
+				2: fighter-to-fighter
+					leaf
+				3: off
+					leaf
+			2: set frequency preset
+				dynamic menu
+			3: set host
+				dynamic menu
+	Radar
+		2: Air to air
+			1: beyond visual range
+				1: STT lock
+					1: Target Ahead
+						leaf
+					2: Enemy target ahead
+						leaf
+					3: Friendly targer ahead
+						leaf
+					4: Choose specific target
+						dynamic menu
+					5: First TWS target
+						leaf
+					6:TWS target number
+						dynamic menu
+				2: scan elevation
+					1: Auto EL and AZ
+						leaf
+					2: 15 NM
+						leaf
+					3: 20 NM
+						leaf
+					4: 30 NM
+						leaf
+					5: 40 NM
+						leaf
+					6: 50 NM
+						leaf
+					7: 75 NM
+						leaf
+					8: 100 NM
+						leaf
+				3: scan azimuth
+					1: Center
+						leaf
+					2: Right 20
+						leaf
+					3: Right 40
+						leaf
+					4: RIght 55
+						leaf
+					5: Auto EL and AZ
+						leaf
+					6: Left 55
+						leaf
+					7: Left 40
+						leaf
+					8: Left 20
+						leaf
+				4:TID ragne
+					1: Auto
+						leaf
+					2: 25 NM
+						leaf
+					3: 50 NM
+						leaf
+					4: 100 NM
+						leaf
+					5: 200 NM
+						leaf
+					6: 400 NM
+						leaf
+				5: Radar settings
+					1: Auto
+					2: Track while scan auto
+					3: Track while scan manual
+					4: Range while search
+					5: Target size switch
+						1: Normal
+						2: Large
+						3: Small
+					6: Target aspect switch
+						1: Beam
+						2: Nose
+						3: Tail
+				6: within visual range
+					1: Hot RWS
+						leaf
+					2: Jettison drop tanks
+						leaf
+					3: Beyond visual range
+						Alias - route 2,2
+				7: Go silent
+					toggle "IFF" availability
+				8: IFF
+					1: Interrogator mode
+						1: Mode 4A
+							leaf
+						2: Mode 4B
+							leaf
+					2: Master mode
+						1: Off
+							leaf
+						2: STBY
+							leaf
+						3: Low
+							leaf
+						4: Norm
+							leaf
+						5: Emer
+							leaf
+					3: Transponder modes
+						1: M1
+							leaf
+						2: M2
+							leaf
+						3: M3
+							leaf
+						4: MC
+							leaf
+						5: M4
+							leaf
+					4: M3 code
+						4 digit code input wheel
+							1: 0
+							3: 2
+							5: 4
+							7: 6
+							8: 7
+							6: 5
+							4: 3
+							2: 1
+					5: M1 code
+						2 digit code input wheel
+							1: 0
+							3: 2
+							5: 4
+							7: 6
+							8: 7
+							6: 5
+							4: 3
+							2: 1
+			2: within visual range
+				1: Hot RWS
+					leaf
+				2: Jettison drop tanks
+					leaf
+				3: Beyond visual range
+					Alias - route 2,1
+		3: TID & WCS
+			1: Expand TID
+				Toggle between "Expand TID" and "Collapse TID"
+			2: Enable auto expand
+				Toggle between "Enable auto expand" and "Disable auto expand"
+			3: TID range
+				Alias - route 2,1,4
+			4: TID ground stabilize
+				1: 15 S
+				2:30 S
+				3: 60S
+				4: 120 S
+				5: Indefinite
+			5: Radar settings
+				Alias - route 2,1,5
+	Utility
+		Navigation
+		Crew contract
+			When Jester is active:
+				1: Set inactive
+					Toggle Jester active state
+				2: Set no talking
+					Toggle between talking and no talking; option label flips after selection
+				3: Set eject both
+					Toggle between eject both and RIO only; option label flips after selection
+				4: Disable landing callouts
+					Toggle between enable and disable; option label flips after selection
+				5: Enable auto expand
+					Toggle between enable and disable; option label flips after selection
+				6: Disable auto VID
+					Toggle between enable and disable; option label flips after selection
+				7: Treat no-reply as bandit
+					Toggle between bandit and bogey; option label flips after selection
+			When Jester is inactive:
+				1: Enable Jester
+	Defensive
+		CMS & RWR
+			1: CMS mode
+				1: Auto (C), Man (F)
+					leaf
+				2: MAN (C,F) (Default)
+					leaf
+				3: Off
+					leaf
+			2: Flare mode
+				1: Flare pilot
+					leaf
+				2: Flare normal
+					leaf
+				3: Flare multi
+					leaf
+			3: Set chaff program
+				1: B - Rand * Rand, S - 1 * 2 sec
+					leaf
+				2: B - Rand * Rand, S - 4 * 6 sec
+					leaf
+				3: B - Rand * Rand, S - 8 * 6 sec
+					leaf
+				4: B - 2 * 0.12 sec, S - 4 * 4 sec
+					leaf
+				5: B - 2 * 0.12 sec, S - 8 * 4 sec
+					leaf
+				6: B - 4 * 0.12 sec, S - 4 * 4 sec
+					leaf
+				7: B - 4 * 0.12 sec, S - 8 * 4 sec
+					leaf
+				8: B - Rand * 1 sec, S - 8 * 2 sec
+					leaf
+			4: Set flare program
+				1: S - 2 * 2 sec
+					leaf
+				2: S - 4 * 2 sec
+					leaf
+				3: S - 10 * 2 sec
+					leaf
+				4: S - 4 * 6 sec
+					leaf
+				5: S - 8 * 6 sec
+					leaf
+				6: S - 10 * 6 sec
+					leaf
+				7: S - 6 * 10 sec
+					leaf
+				8: S - 10 * 10 sec
+					leaf
+			5: CMS control order
+				1: Chaff - program
+					leaf
+				2: Chaff - single
+					leaf
+				3: Chaff - tight
+					leaf
+				4: Flare - program
+					leaf
+				5: Flare - single
+					leaf
+				6: Flare - tight
+					leaf
+			6: RWR display type
+				1: Normal
+					leaf
+				2: Airborne interceptor
+					leaf
+				3: AAA
+					leaf
+				4: Unknown
+					leaf
+				5: Friendly
+					leaf
+			7: Set jammer XMIT
+				leaf
+	Weapons
+		1: Air to ground
+			1: Select ordnance
+				dynamic menu
+			2: Set bomb delivery mode
+				1: CMP/TGT
+					leaf
+				2: CMP/PLT
+					leaf
+				3: CMP/IP
+					leaf
+				4: MAN
+					leaf
+			3: Set pairs
+				Toggle between single and pairs
+			4: Set mechanical fuze
+				dynamic menu
+			5: Ripple settings
+				1: Set ripple quantity
+					1: Step
+						leaf
+					2: 2
+						leaf
+					3: 3
+						leaf
+					4: 4
+						leaf
+					5: 6
+						leaf
+					6: 8
+						leaf
+					7: 16
+						leaf
+					8: 28
+						leaf
+				6: Jettison selected
+					leaf
+				7: Select stations
+					1: Stations 1B, 8B
+						leaf
+					2: Stations 2, 7
+						leaf
+					3: Stations 3, 4, 5, 6
+						leaf
+					4: Stations 3, 6
+						leaf
+					5: Stations 4, 5
+						leaf
+				8: Utilities
+					dynamic menu

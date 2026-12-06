@@ -1,0 +1,2427 @@
+
+
+==============================
+FILE_PATH: .\core\app_gui.py
+==============================
+
+import customtkinter as ctk
+import pygame
+import threading
+import time
+
+ctk.set_appearance_mode("Dark")
+ctk.set_default_color_theme("blue")
+
+class F14JesterGUI(ctk.CTk):
+    def __init__(self):
+        super().__init__()
+
+        self.title("F-14 Jester Assistant - Modular Control (Phase 1.4)")
+        self.geometry("950x620")
+        self.minsize(750, 500)
+
+        # Initialize Pygame joysticks safely on the main thread to avoid DirectInput threading errors
+        pygame.init()
+        pygame.joystick.init()
+        self.joysticks = [pygame.joystick.Joystick(i) for i in range(pygame.joystick.get_count())]
+        for j in self.joysticks:
+            j.init()
+
+        self.grid_rowconfigure(0, weight=1)
+        self.grid_columnconfigure(0, weight=1)
+
+        # Tab View
+        self.tab_view = ctk.CTkTabview(self)
+        self.tab_view.grid(row=0, column=0, padx=15, pady=15, sticky="nsew")
+
+        self.tab_status = self.tab_view.add("Status & Telemetry")
+        self.tab_state = self.tab_view.add("State Engine")
+        self.tab_controls = self.tab_view.add("Bootstrap & Controls")
+        self.tab_config = self.tab_view.add("Configuration")
+
+        self._build_status_tab()
+        self._build_state_tab()
+        self._build_controls_tab()
+        self._build_config_tab()
+
+    def _build_status_tab(self):
+        self.tab_status.grid_columnconfigure(1, weight=1)
+
+        ctk.CTkLabel(self.tab_status, text="DCS Process:", font=ctk.CTkFont(weight="bold")).grid(row=0, column=0, padx=15, pady=10, sticky="w")
+        self.val_dcs_process = ctk.CTkLabel(self.tab_status, text="Checking...", text_color="orange")
+        self.val_dcs_process.grid(row=0, column=1, padx=15, pady=10, sticky="w")
+
+        ctk.CTkLabel(self.tab_status, text="Mission State:", font=ctk.CTkFont(weight="bold")).grid(row=1, column=0, padx=15, pady=10, sticky="w")
+        self.val_mission_status = ctk.CTkLabel(self.tab_status, text="Waiting for cockpit...", text_color="orange")
+        self.val_mission_status.grid(row=1, column=1, padx=15, pady=10, sticky="w")
+
+        ctk.CTkLabel(self.tab_status, text="Server Export Status:", font=ctk.CTkFont(weight="bold")).grid(row=2, column=0, padx=15, pady=10, sticky="w")
+        self.val_server_status = ctk.CTkLabel(self.tab_status, text="Standby", text_color="gray")
+        self.val_server_status.grid(row=2, column=1, padx=15, pady=10, sticky="w")
+
+        ctk.CTkLabel(self.tab_status, text="Architecture Mode:", font=ctk.CTkFont(weight="bold")).grid(row=3, column=0, padx=15, pady=10, sticky="w")
+        self.val_mode = ctk.CTkLabel(self.tab_status, text="Pending Detection...", text_color="gray")
+        self.val_mode.grid(row=3, column=1, padx=15, pady=10, sticky="w")
+
+        ctk.CTkLabel(self.tab_status, text="Telemetry & Lifecycle Stream Log:", font=ctk.CTkFont(weight="bold")).grid(row=4, column=0, padx=15, pady=5, sticky="nw")
+        self.txt_stream_log = ctk.CTkTextbox(self.tab_status, height=180)
+        self.txt_stream_log.grid(row=5, column=0, columnspan=2, padx=15, pady=5, sticky="nsew")
+        self.txt_stream_log.insert("0.0", "[System] Initialized modular UI architecture...\n")
+        self.txt_stream_log.configure(state="disabled")
+
+    def _build_state_tab(self):
+        self.tab_state.grid_columnconfigure(1, weight=1)
+        self.tab_state.grid_rowconfigure(6, weight=1)
+
+        ctk.CTkLabel(self.tab_state, text="Deterministic State Tracker Overview", font=ctk.CTkFont(size=16, weight="bold")).grid(row=0, column=0, columnspan=2, padx=15, pady=10, sticky="w")
+
+        ctk.CTkLabel(self.tab_state, text="Tracked Aircraft:", font=ctk.CTkFont(weight="bold")).grid(row=1, column=0, padx=15, pady=8, sticky="w")
+        self.val_tracked_aircraft = ctk.CTkLabel(self.tab_state, text="None", text_color="gray")
+        self.val_tracked_aircraft.grid(row=1, column=1, padx=15, pady=8, sticky="w")
+
+        ctk.CTkLabel(self.tab_state, text="Ground Status (Struts):", font=ctk.CTkFont(weight="bold")).grid(row=2, column=0, padx=15, pady=8, sticky="w")
+        self.val_ground_status = ctk.CTkLabel(self.tab_state, text="UNKNOWN", text_color="orange")
+        self.val_ground_status.grid(row=2, column=1, padx=15, pady=8, sticky="w")
+
+        ctk.CTkLabel(self.tab_state, text="Active Cockpit Mode:", font=ctk.CTkFont(weight="bold")).grid(row=3, column=0, padx=15, pady=8, sticky="w")
+        self.val_active_mode = ctk.CTkLabel(self.tab_state, text="Cruise / Standby", text_color="gray")
+        self.val_active_mode.grid(row=3, column=1, padx=15, pady=8, sticky="w")
+
+        ctk.CTkLabel(self.tab_state, text="Master Arm State:", font=ctk.CTkFont(weight="bold")).grid(row=4, column=0, padx=15, pady=8, sticky="w")
+        self.val_master_arm = ctk.CTkLabel(self.tab_state, text="SAFE", text_color="green")
+        self.val_master_arm.grid(row=4, column=1, padx=15, pady=8, sticky="w")
+
+        ctk.CTkLabel(self.tab_state, text="Jester Context & State Engine Feed Log:", font=ctk.CTkFont(weight="bold")).grid(row=5, column=0, columnspan=2, padx=15, pady=(15, 5), sticky="nw")
+        
+        self.txt_state_log = ctk.CTkTextbox(self.tab_state, height=150)
+        self.txt_state_log.grid(row=6, column=0, columnspan=2, padx=15, pady=5, sticky="nsew")
+        self.txt_state_log.insert("0.0", "[StateEngine] Ready for telemetry ingestion...\n")
+        self.txt_state_log.configure(state="disabled")
+
+    def update_state_labels(self, aircraft, ground_text, ground_color, mode_text, arm_text, arm_color):
+        """Updates the state engine dashboard fields dynamically."""
+        self.val_tracked_aircraft.configure(text=aircraft, text_color="white" if aircraft != "None" else "gray")
+        self.val_ground_status.configure(text=ground_text, text_color=ground_color)
+        self.val_active_mode.configure(text=mode_text, text_color="white" if mode_text != "Cruise / Standby" else "gray")
+        self.val_master_arm.configure(text=arm_text, text_color=arm_color)
+
+    def _build_controls_tab(self):
+        self.tab_controls.grid_columnconfigure(0, weight=1)
+        ctk.CTkLabel(self.tab_controls, text="Bootstrap & Macro Controls", font=ctk.CTkFont(size=16, weight="bold")).grid(row=0, column=0, padx=15, pady=10, sticky="w")
+        
+        self.btn_bootstrap = ctk.CTkButton(self.tab_controls, text="Execute Air-Spawn Bootstrap Macro", height=50, fg_color="#1f538d")
+        self.btn_bootstrap.grid(row=2, column=0, padx=15, pady=20, sticky="ew")
+
+        self.btn_reset = ctk.CTkButton(self.tab_controls, text="Reset State Engine", fg_color="firebrick")
+        self.btn_reset.grid(row=3, column=0, padx=15, pady=10, sticky="ew")
+
+    def _build_config_tab(self):
+        self.tab_config.grid_columnconfigure(1, weight=1)
+        
+        ctk.CTkLabel(self.tab_config, text="ICS PTT / Trigger Mapping", font=ctk.CTkFont(size=16, weight="bold")).grid(row=0, column=0, columnspan=3, padx=15, pady=10, sticky="w")
+        
+        ctk.CTkLabel(self.tab_config, text="Active ICS Button/Key:", font=ctk.CTkFont(weight="bold")).grid(row=2, column=0, padx=15, pady=15, sticky="w")
+        
+        self.entry_ics = ctk.CTkEntry(self.tab_config, placeholder_text="e.g., Key_RAlt or Joy_0_Btn_2")
+        self.entry_ics.grid(row=2, column=1, padx=5, pady=15, sticky="ew")
+        self.entry_ics.insert(0, "Key_RAlt")
+
+        # Click-to-Bind Button
+        self.btn_bind = ctk.CTkButton(
+            self.tab_config, 
+            text="Click to Bind", 
+            width=120,
+            fg_color="#1f538d",
+            hover_color="#14375e",
+            command=self.start_hotas_listener
+        )
+        self.btn_bind.grid(row=2, column=2, padx=15, pady=15, sticky="e")
+
+    def start_hotas_listener(self):
+        """Spawns a background thread to listen for the next keyboard or HOTAS input via Pygame."""
+        self.btn_bind.configure(text="Press HOTAS...", fg_color="orange")
+        self.entry_ics.delete(0, "end")
+        self.entry_ics.insert(0, "Listening (Press button or key)...")
+
+        def listen_worker():
+            captured = None
+            clock = pygame.time.Clock()
+            start_time = time.time()
+
+            pygame.event.clear()
+
+            # Timeout after 15 seconds if nothing is pressed
+            while captured is None and (time.time() - start_time) < 15:
+                for event in pygame.event.get():
+                    if event.type == pygame.KEYDOWN:
+                        captured = f"Key_{pygame.key.name(event.key).upper()}"
+                        break
+                    elif event.type == pygame.JOYBUTTONDOWN:
+                        captured = f"Joy_{event.joy}_Btn_{event.button}"
+                        break
+                clock.tick(30)
+
+            if not captured:
+                captured = "Timeout"
+
+            self.after(0, lambda: self.finish_binding(captured))
+
+        threading.Thread(target=listen_worker, daemon=True).start()
+
+    def finish_binding(self, key_str):
+        self.entry_ics.delete(0, "end")
+        self.entry_ics.insert(0, key_str)
+        self.btn_bind.configure(text="Click to Bind", fg_color="#1f538d")
+
+    def log_stream(self, message):
+        self.txt_stream_log.configure(state="normal")
+        self.txt_stream_log.insert("end", message + "\n")
+        self.txt_stream_log.see("end")
+        self.txt_stream_log.configure(state="disabled")
+
+    def log_state(self, message):
+        self.txt_state_log.configure(state="normal")
+        self.txt_state_log.insert("end", message + "\n")
+        self.txt_state_log.see("end")
+        self.txt_state_log.configure(state="disabled")
+
+    def update_status_labels(self, dcs_text, dcs_color, mission_text, mission_color, server_text, server_color, mode_text, mode_color):
+        self.val_dcs_process.configure(text=dcs_text, text_color=dcs_color)
+        self.val_mission_status.configure(text=mission_text, text_color=mission_color)
+        self.val_server_status.configure(text=server_text, text_color=server_color)
+        self.val_mode.configure(text=mode_text, text_color=mode_color)
+
+==============================
+FILE_PATH: .\core\audio_recorder.py
+==============================
+
+import sounddevice as sd
+import numpy as np
+import time
+
+class AudioRecorder:
+    def __init__(self, samplerate=16000, channels=1):
+        self.samplerate = samplerate
+        self.channels = channels
+
+    def record_while(self, condition_func) -> np.ndarray:
+        """
+        Records audio blocks into memory as long as condition_func() evaluates to True.
+        Returns a 1D numpy array of float32 audio data.
+        """
+        frames = []
+
+        def callback(indata, frame_count, time_info, status):
+            if status:
+                print(f"[AUDIO] Status warning: {status}", flush=True)
+            frames.append(indata.copy())
+
+        # Start an input stream using sounddevice callback
+        try:
+            with sd.InputStream(samplerate=self.samplerate, 
+                                channels=self.channels, 
+                                dtype='float32', 
+                                callback=callback):
+                # Keep recording while the button/condition remains active
+                while condition_func():
+                    time.sleep(0.05)
+        except Exception as e:
+            print(f"[AUDIO] Error during stream recording: {e}")
+
+        # Concatenate recorded frames into a single flat numpy array
+        if frames:
+            audio_data = np.concatenate(frames, axis=0)
+            # Flatten to 1D array as expected by faster-whisper
+            return audio_data.flatten()
+        
+        return np.array([], dtype=np.float32)
+
+==============================
+FILE_PATH: .\core\config.json
+==============================
+
+{
+  "ics_binding": "Joy_2_Btn_55"
+}
+
+==============================
+FILE_PATH: .\core\config_parser.py
+==============================
+
+import os
+import re
+from pathlib import Path
+
+def parse_dcs_jester_bindings(module_name: str = "F-14B") -> dict:
+    """
+    Parses DCS Saved Games to locate custom key bindings for Jester actions.
+    Returns a dictionary mapping action names to key combination strings.
+    """
+    saved_games = Path(os.path.expanduser("~")) / "Saved Games" / "DCS"
+    keyboard_dir = saved_games / "Config" / "Input" / module_name / "keyboard"
+
+    bindings = {
+        "Toggle Menu": "a",
+        "Close Menu": "lshift+a",
+        "Command 1": "lctrl+1",
+        "Command 2": "lctrl+2",
+        "Command 3": "lctrl+3",
+        "Command 4": "lctrl+4",
+        "Command 5": "lctrl+5",
+        "Command 6": "lctrl+6",
+        "Command 7": "lctrl+7",
+        "Command 8": "lctrl+8",
+    }
+
+    if keyboard_dir.exists():
+        for diff_file in keyboard_dir.glob("*.diff.lua"):
+            try:
+                content = diff_file.read_text(encoding="utf-8")
+                for action_name in list(bindings.keys()):
+                    pattern = r'["name"]\s*=\s*"' + re.escape(action_name) + r'".*?["key"]\s*=\s*"([^"]+)"'
+                    match = re.search(pattern, content, re.DOTALL)
+                    if match:
+                        bindings[action_name] = match.group(1).lower()
+                        print(f"[CONFIG] Dynamic binding found: {action_name} -> '{bindings[action_name]}'")
+            except Exception as e:
+                print(f"[CONFIG WARNING] Failed to parse {diff_file.name}: {e}")
+
+    return bindings
+
+==============================
+FILE_PATH: .\core\dcs_binding_reader.py
+==============================
+
+import os
+import re
+from pathlib import Path
+
+# Heatblur F-14 variant folder names in DCS Saved Games
+F14_VARIANTS = [
+    "F-14B",
+    "F-14A-135-GR",
+    "F-14B-Upgrade",
+    "F-14A"
+]
+
+# Standard Heatblur F-14 defaults
+DEFAULT_BINDINGS = {
+    "1": "lctrl+1",
+    "2": "lctrl+2",
+    "3": "lctrl+3",
+    "4": "lctrl+4",
+    "5": "lctrl+5",
+    "6": "lctrl+6",
+    "7": "lctrl+7",
+    "8": "lctrl+8",
+    "abort": "escape"
+}
+
+def find_dcs_saved_games() -> Path | None:
+    """Locates the active DCS or DCS.openbeta Saved Games directory."""
+    user_profile = Path(os.environ.get('USERPROFILE', ''))
+    saved_games = user_profile / "Saved Games"
+
+    if not saved_games.exists():
+        return None
+
+    for folder in ["DCS", "DCS.openbeta"]:
+        dcs_path = saved_games / folder
+        if dcs_path.exists():
+            return dcs_path
+
+    return None
+
+def parse_lua_diff(lua_path: Path) -> dict:
+    """Extracts custom Jester key overrides and modifiers from a DCS Keyboard.diff.lua file."""
+    custom_binds = {}
+    if not lua_path.exists():
+        return custom_binds
+
+    try:
+        content = lua_path.read_text(encoding='utf-8', errors='ignore')
+
+        def extract_binding(name_pattern: str) -> str | None:
+            # Locate the section block for the specific command name
+            pattern = r'\["name"\]\s*=\s*"[^"]*' + name_pattern + r'[^"]*".*?\{\s*(.*?)\s*\}'
+            match = re.search(pattern, content, re.DOTALL | re.IGNORECASE)
+            if not match:
+                return None
+            
+            block_content = match.group(1)
+
+            # Find key mapping inside the block
+            key_match = re.search(r'\["key"\]\s*=\s*"([^"]+)"', block_content, re.IGNORECASE)
+            if not key_match:
+                key_match = re.search(r'\["key"\]\s*=\s*([a-zA-Z0-9]+)', block_content)
+
+            if key_match:
+                key_str = key_match.group(1).lower()
+                
+                # Check for modifiers within the block string
+                block_lower = block_content.lower()
+                if "lctrl" in block_lower or "ctrl" in block_lower:
+                    return f"lctrl+{key_str}"
+                elif "lshift" in block_lower or "shift" in block_lower:
+                    return f"lshift+{key_str}"
+                elif "lalt" in block_lower or "alt" in block_lower:
+                    return f"lalt+{key_str}"
+                
+                return key_str
+            return None
+
+        # Check options 1-8
+        for i in range(1, 9):
+            bound_val = extract_binding(f"Jester Option {i}")
+            if bound_val:
+                custom_binds[str(i)] = bound_val
+
+        # Check abort/close menu
+        abort_val = extract_binding("Jester Close Menu")
+        if abort_val:
+            custom_binds["abort"] = abort_val
+
+    except Exception as e:
+        print(f"[DCS PARSER] Warning parsing {lua_path.name}: {e}")
+
+    return custom_binds
+
+def load_f14_keybindings() -> dict:
+    """Scans DCS Saved Games for F-14 keybindings including modifier states."""
+    active_bindings = DEFAULT_BINDINGS.copy()
+    dcs_dir = find_dcs_saved_games()
+
+    if not dcs_dir:
+        print("[DCS PARSER] DCS Saved Games directory not found. Using standard defaults.")
+        return active_bindings
+
+    input_dir = dcs_dir / "Config" / "Input"
+
+    for variant in F14_VARIANTS:
+        diff_file = input_dir / variant / "keyboard" / "Keyboard.diff.lua"
+        if diff_file.exists():
+            print(f"[DCS PARSER] Found custom key profile for {variant}: {diff_file.name}")
+            overrides = parse_lua_diff(diff_file)
+            if overrides:
+                active_bindings.update(overrides)
+                print(f"[DCS PARSER] Loaded custom overrides with modifiers: {overrides}")
+            break
+
+    return active_bindings
+
+==============================
+FILE_PATH: .\core\dcs_monitor.py
+==============================
+
+import socket
+import subprocess
+import threading
+import time
+import json
+
+class DCSLifecycleMonitor:
+    def __init__(self, on_status_update, on_stream_log, on_telemetry_data):
+        self.on_status_update = on_status_update
+        self.on_stream_log = on_stream_log
+        self.on_telemetry_data = on_telemetry_data
+        self.running = True
+
+    def start(self):
+        # Start TCP lifecycle thread
+        threading.Thread(target=self._tcp_monitor_worker, daemon=True).start()
+        # Start UDP telemetry listener thread
+        threading.Thread(target=self._udp_telemetry_worker, daemon=True).start()
+
+    def _is_dcs_running(self):
+        try:
+            startupinfo = subprocess.STARTUPINFO()
+            startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW if hasattr(subprocess, 'STARTF_USESHOWWINDOW') else 1
+            output = subprocess.check_output(
+                ["tasklist", "/fi", "imagename eq dcs.exe"], 
+                startupinfo=startupinfo, 
+                universal_newlines=True,
+                timeout=2
+            )
+            return "dcs.exe" in output.lower()
+        except Exception:
+            return False
+
+    def _tcp_monitor_worker(self):
+        TCP_IP = "127.0.0.1"
+        TCP_PORT = 7889
+        
+        server_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        
+        try:
+            server_sock.bind((TCP_IP, TCP_PORT))
+            server_sock.listen(1)
+            server_sock.settimeout(1.0)
+        except Exception as e:
+            self.on_stream_log(f"[System] Failed to bind TCP port {TCP_PORT}: {e}")
+            return
+
+        while self.running:
+            dcs_running = self._is_dcs_running()
+
+            if not dcs_running:
+                self.on_status_update("Not Running", "gray", "Waiting for DCS...", "gray", "Standby", "gray", "Idle (Waiting for Simulator)", "gray")
+                time.sleep(3)
+                continue
+
+            self.on_status_update("Running (DCS.exe)", "green", "In Menu / Main Screen", "orange", "Standby", "gray", "Pending Detection...", "gray")
+
+            try:
+                conn, addr = server_sock.accept()
+                conn.settimeout(3.0)
+                
+                self.on_status_update("Running (DCS.exe)", "green", "Mission Loaded (TCP Connected)", "cyan", "Active (TCP Reverse-Link)", "green", "Deterministic State Engine (Live)", "cyan")
+                self.on_stream_log(f"[Network] DCS connected from {addr}")
+
+                while dcs_running:
+                    try:
+                        data = conn.recv(1024)
+                        if not data:
+                            break
+                    except socket.timeout:
+                        if not self._is_dcs_running():
+                            break
+
+                conn.close()
+                self.on_status_update("Running (DCS.exe)", "green", "In Menu / Main Screen", "orange", "Standby", "gray", "Pending Detection...", "gray")
+                self.on_stream_log("[System] DCS TCP connection closed. Mission ended.")
+
+            except socket.timeout:
+                pass
+            except Exception:
+                pass
+
+            time.sleep(1)
+
+    def _udp_telemetry_worker(self):
+        UDP_IP = "127.0.0.1"
+        UDP_PORT = 7788
+
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        
+        try:
+            sock.bind((UDP_IP, UDP_PORT))
+            sock.settimeout(1.0)
+        except Exception as e:
+            self.on_stream_log(f"[System] Failed to bind UDP telemetry port {UDP_PORT}: {e}")
+            return
+
+        while self.running:
+            try:
+                data, addr = sock.recvfrom(2048)
+                if data:
+                    payload = json.loads(data.decode("utf-8"))
+                    self.on_telemetry_data(payload)
+            except socket.timeout:
+                continue
+            except Exception:
+                continue
+
+==============================
+FILE_PATH: .\core\input_driver.py
+==============================
+
+import time
+import ctypes
+
+SCAN_CODES = {
+    'a': 0x1E, 'b': 0x30, 'c': 0x2E, 'd': 0x20, 'e': 0x12, 'f': 0x21,
+    'g': 0x22, 'h': 0x23, 'i': 0x17, 'j': 0x24, 'k': 0x25, 'l': 0x26,
+    'm': 0x32, 'n': 0x31, 'o': 0x18, 'p': 0x19, 'q': 0x10, 'r': 0x13,
+    's': 0x1F, 't': 0x14, 'u': 0x16, 'v': 0x2F, 'w': 0x11, 'x': 0x2D,
+    'y': 0x15, 'z': 0x2C,
+    '1': 0x02, '2': 0x03, '3': 0x04, '4': 0x05, 
+    '5': 0x06, '6': 0x07, '7': 0x08, '8': 0x09,
+    'lshift': 0x2A, 'lctrl': 0x1D, 'lalt': 0x38, 'space': 0x39,
+}
+
+class DirectInputDriver:
+    def __init__(self, bindings: dict):
+        self.bindings = bindings
+
+    def send_combo(self, combo_str: str, hold_sec: float = 0.04, delay_sec: float = 0.08):
+        """Executes keypress combinations (e.g., 'lctrl+1' or 'lshift+a')."""
+        if not combo_str:
+            return
+            
+        keys = [k.strip().lower() for k in combo_str.split('+')]
+        codes = [SCAN_CODES.get(k) for k in keys if SCAN_CODES.get(k) is not None]
+        
+        if len(codes) != len(keys):
+            print(f"[INPUT WARNING] Unmapped key combo: '{combo_str}'. Skipped.")
+            return
+
+        # Press modifiers & primary key in sequence
+        for code in codes:
+            ctypes.windll.user32.keybd_event(0, code, 0x0008, 0)
+        
+        time.sleep(hold_sec)
+        
+        # Release in reverse order
+        for code in reversed(codes):
+            ctypes.windll.user32.keybd_event(0, code, 0x0008 | 0x0002, 0)
+            
+        time.sleep(delay_sec)
+
+    def close_menu(self):
+        self.send_combo(self.bindings.get("Close Menu", "lshift+a"))
+
+    def toggle_menu(self):
+        self.send_combo(self.bindings.get("Toggle Menu", "a"))
+
+    def fire_command_slot(self, slot_num: int):
+        key_name = f"Command {slot_num}"
+        combo = self.bindings.get(key_name, f"lctrl+{slot_num}")
+        self.send_combo(combo)
+
+==============================
+FILE_PATH: .\core\intent_dispatcher.py
+==============================
+
+class IntentDispatcher:
+    def __init__(self):
+        # Maps phrase intents to numerical option macro sequences
+        self.macro_map = {
+            "radar stt": [1, 3],
+            "stt lock": [1, 3],
+            "tws auto": [1, 1],
+            "scan altitude up": [2, 1],
+            "scan altitude down": [2, 2],
+            "option one": [1],
+            "option two": [2],
+            "option three": [3],
+            "option four": [4],
+            "option five": [5],
+            "option six": [6],
+            "option seven": [7],
+            "option eight": [8],
+        }
+
+    def resolve(self, text: str) -> list[int]:
+        cleaned = text.strip().lower()
+        for phrase, macro in self.macro_map.items():
+            if phrase in cleaned:
+                return macro
+        return []
+
+==============================
+FILE_PATH: .\core\jester_actions.py
+==============================
+
+import time
+import json
+from pathlib import Path
+from pynput.keyboard import Controller, Key
+import ctypes
+
+from dcs_binding_reader import load_f14_keybindings
+
+class DCSActionExecutor:
+    def __init__(self, on_log=None):
+        self.on_log = on_log
+        self.keyboard = Controller()
+        self.script_dir = Path(__file__).resolve().parent
+        self.vocab_path = self.script_dir / "vocabulary.json"
+        
+        self.dcs_keys = load_f14_keybindings()
+        self._log(f"[ACTION] Loaded DCS keybindings: {self.dcs_keys}")
+
+    def _log(self, msg):
+        """Prints to terminal and forwards to GUI log if callback is provided."""
+        print(msg)
+        if self.on_log:
+            self.on_log(msg)
+
+    def _is_dcs_in_foreground(self) -> bool:
+        """Checks if DCS is currently the active foreground window on Windows."""
+        try:
+            hwnd = ctypes.windll.user32.GetForegroundWindow()
+            length = ctypes.windll.user32.GetWindowTextLengthW(hwnd)
+            buffer = ctypes.create_unicode_buffer(length + 1)
+            ctypes.windll.user32.GetWindowTextW(hwnd, buffer, length + 1)
+            title = buffer.value.lower()
+            return "digital combat simulator" in title or "dcs" in title
+        except Exception:
+            return True
+
+    def send_dcs_key(self, target_key: str):
+        target_key = target_key.lower().strip()
+        
+        if "+" in target_key:
+            parts = [p.strip() for p in target_key.split("+")]
+            modifier_str = parts[0]
+            key_str = parts[1]
+            
+            if "shift" in modifier_str:
+                mod_key = Key.shift_l
+            elif "alt" in modifier_str:
+                mod_key = Key.alt_l
+            else:
+                mod_key = Key.ctrl_l
+                
+            actual_key = Key.esc if key_str in ["escape", "esc"] else key_str
+            
+            self._log(f"[ACTION] -> Pressing modifier combination: {modifier_str} + {key_str}")
+            try:
+                self.keyboard.press(mod_key)
+                time.sleep(0.03)
+                self.keyboard.press(actual_key)
+                time.sleep(0.03)
+                self.keyboard.release(actual_key)
+                time.sleep(0.03)
+                self.keyboard.release(mod_key)
+            except Exception as e:
+                self._log(f"[ERROR] Modifier key injection failed: {e}")
+        else:
+            key_to_press = Key.esc if target_key in ["escape", "esc"] else target_key
+            self._log(f"[ACTION] -> Pressing single key: '{target_key}'")
+            try:
+                self.keyboard.press(key_to_press)
+                time.sleep(0.03)
+                self.keyboard.release(key_to_press)
+            except Exception as e:
+                self._log(f"[ERROR] Key injection failed: {e}")
+
+    def execute_command(self, transcript: str):
+        text = transcript.lower().strip().replace(".", "").replace(",", "")
+        self._log(f"[PARSER] Analyzing command: \"{text}\"")
+
+        target_key = None
+
+        if "toggle menu" in text:
+            target_key = self.dcs_keys.get("menu", "a")
+        elif any(cmd in text for cmd in ["exit", "quit", "cancel", "abort", "abolt"]):
+            target_key = self.dcs_keys.get("abort", "escape")
+        else:
+            for i in range(1, 9):
+                if f"option {i}" in text or f"{i}" in text:
+                    target_key = self.dcs_keys.get(str(i), str(i))
+                    break
+
+        if target_key:
+            if not self._is_dcs_in_foreground():
+                self._log("[ACTION] -> Valid command mapped, but DCS is not active window. Keystroke suppressed.")
+                return
+            self.send_dcs_key(target_key)
+        else:
+            self._log(f"[ACTION] -> No matching keystroke found for: \"{text}\"")
+
+==============================
+FILE_PATH: .\core\jester_state.py
+==============================
+
+class JesterStateEngine:
+    def __init__(self, on_state_change=None, on_ui_update=None):
+        self.on_state_change = on_state_change  # For the log feed
+        self.on_ui_update = on_ui_update        # For updating the top label fields
+        
+        self.state = {
+            "aircraft": "None",
+            "on_ground": True,
+            "master_display_mode": "Cruise / Standby",
+            "master_arm": "SAFE"
+        }
+
+    def update_from_telemetry(self, data: dict):
+        """Parses raw DCS telemetry and updates internal states."""
+        try:
+            # 1. Tracked Aircraft
+            aircraft = data.get("aircraft", "None")
+            self.state["aircraft"] = aircraft
+
+            # 2. Ground Status (Struts)
+            # DCS telemetry usually sends on_ground as 1/0 or boolean
+            on_ground_val = data.get("on_ground", 1)
+            is_grounded = bool(on_ground_val) if on_ground_val is not None else True
+            self.state["on_ground"] = is_grounded
+            ground_str = "WEIGHT ON WHEELS (DOWN)" if is_grounded else "AIRBORNE (RETRACTED)"
+
+            # 3. Master Display Mode (Modes dict from telemetry)
+            modes = data.get("modes", {})
+            active_mode = "Cruise / Standby"
+            if modes.get("aa", 0) > 0:
+                active_mode = "Air-to-Air (AA)"
+            elif modes.get("ag", 0) > 0:
+                active_mode = "Air-to-Ground (AG)"
+            elif modes.get("ldg", 0) > 0:
+                active_mode = "Landing (LDG)"
+            elif modes.get("to", 0) > 0:
+                active_mode = "Takeoff (TO)"
+            elif modes.get("cruise", 0) > 0:
+                active_mode = "Cruise"
+            self.state["master_display_mode"] = active_mode
+
+            # 4. Master Arm State
+            master_arm_data = data.get("master_arm", {})
+            cover = master_arm_data.get("cover", 0)
+            switch = master_arm_data.get("switch", 0)
+            
+            if cover > 0 and switch > 0:
+                arm_str = "ARMED"
+            elif cover > 0:
+                arm_str = "COVER OPEN (SAFE)"
+            else:
+                arm_str = "SAFE"
+            self.state["master_arm"] = arm_str
+
+            # Trigger UI updates if callback is provided
+            if self.on_ui_update:
+                self.on_ui_update(self.state)
+
+            # Format log message for the feed view
+            t = data.get("time", 0.0)
+            log_msg = f"[t={t:.1f}s] {aircraft} | Mode: {active_mode} | Ground: {ground_str} | Arm: {arm_str}"
+            if self.on_state_change:
+                self.on_state_change(log_msg)
+
+        except Exception as e:
+            if self.on_state_change:
+                self.on_state_change(f"[StateEngine Error] Failed to parse telemetry: {e}")
+
+    def get_current_context_summary(self) -> str:
+        return f"Aircraft: {self.state['aircraft']} | Mode: {self.state['master_display_mode']} | Ground: {self.state['on_ground']} | Arm: {self.state['master_arm']}"
+
+==============================
+FILE_PATH: .\core\jester_voice.py
+==============================
+
+import threading
+import time
+import json
+from pathlib import Path
+import numpy as np
+import sounddevice as sd
+import whisper
+import pygame
+from pynput import keyboard
+
+class JesterVoiceEngine:
+    def __init__(self, get_active_binding_func, on_transcription, model_name="base.en"):
+        self.get_active_binding = get_active_binding_func
+        self.on_transcription = on_transcription
+        self.model_name = model_name
+        
+        self.script_dir = Path(__file__).resolve().parent
+        self.vocab_path = self.script_dir / "vocabulary.json"
+        
+        self.model = None
+        self.is_running = False
+        self.is_recording = False
+        self.audio_frames = []
+        self.sample_rate = 16000  # Whisper expects 16kHz audio
+
+        # Key state tracking and prompt storage
+        self.pressed_keys = set()
+        self.is_ptt_active = False
+        self.initial_prompt = ""
+
+    def start(self):
+        """Starts the voice engine loading and monitoring threads."""
+        self.is_running = True
+        threading.Thread(target=self._initialize_engine, daemon=True).start()
+
+    def _initialize_engine(self):
+        print("[INIT] Starting Jester Voice Copilot (VAD ICS Mode)...")
+        try:
+            import torch
+            device = "cuda" if torch.cuda.is_available() else "cpu"
+            print(f"Loading Whisper model ({self.model_name}) on {device}...")
+            
+            self.model = whisper.load_model(self.model_name, device=device)
+            print("Whisper model loaded successfully.")
+        except Exception as e:
+            print(f"[ERROR] Failed to load Whisper model: {e}")
+            return
+
+        # Load custom vocabulary for prompt biasing
+        self.initial_prompt = self._load_vocabulary_prompt()
+
+        # Start background hardware polling loops
+        threading.Thread(target=self._hotkey_listener_loop, daemon=True).start()
+        
+        print("\n" + "="*55)
+        print(" [READY] Copilot listening with VAD ICS mode.")
+        print(" Hold ICS, speak commands with natural pauses, then release.")
+        print("="*55 + "\n")
+
+    def _load_vocabulary_prompt(self) -> str:
+        """Loads specialized terms from vocabulary.json for Whisper initial_prompt."""
+        try:
+            if self.vocab_path.exists():
+                with open(self.vocab_path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    vocab_list = data if isinstance(data, list) else data.get("vocabulary", data.get("terms", []))
+                    if vocab_list:
+                        terms_str = ", ".join(vocab_list)
+                        prompt = f"DCS F-14 Jester voice commands: {terms_str}."
+                        print(f"[VOICE] Successfully loaded {len(vocab_list)} terms from vocabulary.json")
+                        return prompt
+        except Exception as e:
+            print(f"[VOICE ERROR] Could not parse vocabulary.json: {e}")
+        return "DCS F-14 Jester voice commands, toggle menu."
+
+    def _audio_callback(self, indata, frames, time_info, status):
+        """Sounddevice callback to continuously capture microphone frames when recording."""
+        if self.is_recording:
+            self.audio_frames.append(indata.copy())
+
+    def _hotkey_listener_loop(self):
+        """Polls ICS PTT and implements VAD chunking to parse sequential commands while held."""
+        def on_press(key):
+            try:
+                self.pressed_keys.add(key.name)
+            except AttributeError:
+                if hasattr(key, 'char') and key.char:
+                    self.pressed_keys.add(key.char.lower())
+
+        def on_release(key):
+            try:
+                self.pressed_keys.discard(key.name)
+            except AttributeError:
+                if hasattr(key, 'char') and key.char:
+                    self.pressed_keys.discard(key.char.lower())
+
+        listener = keyboard.Listener(on_press=on_press, on_release=on_release)
+        listener.start()
+
+        pygame.joystick.get_count()
+
+        # VAD state tracking variables
+        silence_duration = 0.0
+        has_spoken = False
+        chunk_check_interval = 0.05 # 50ms evaluation tick
+
+        with sd.InputStream(samplerate=self.sample_rate, channels=1, callback=self._audio_callback):
+            while self.is_running:
+                active_binding = self.get_active_binding()
+                is_currently_pressed = self._check_binding_pressed(active_binding)
+
+                if is_currently_pressed and not self.is_ptt_active:
+                    # ICS Pressed down - Open mic session
+                    self.is_ptt_active = True
+                    self.audio_frames = []
+                    self.is_recording = True
+                    silence_duration = 0.0
+                    has_spoken = False
+                    self.on_transcription("[Voice] ICS Active: Listening...")
+
+                elif is_currently_pressed and self.is_ptt_active:
+                    # ICS is held: Monitor audio stream with VAD chunking
+                    if len(self.audio_frames) > 0:
+                        # Grab recent chunk snapshot to check RMS energy
+                        recent_frames = self.audio_frames[-10:] # last ~100ms
+                        chunk_np = np.concatenate(recent_frames, axis=0).flatten()
+                        rms = np.sqrt(np.mean(chunk_np**2))
+
+                        if rms > 0.008:  # Speech detected threshold
+                            has_spoken = True
+                            silence_duration = 0.0
+                        elif has_spoken:  # User was talking, now there's silence
+                            silence_duration += chunk_check_interval
+                            
+                            # If user paused for > 0.55 seconds, auto-dispatch this command chunk
+                            if silence_duration >= 0.55:
+                                audio_np = np.concatenate(self.audio_frames, axis=0).flatten()
+                                self.audio_frames = []
+                                has_spoken = False
+                                silence_duration = 0.0
+                                
+                                threading.Thread(target=self._transcribe_audio, args=(audio_np,), daemon=True).start()
+
+                elif not is_currently_pressed and self.is_ptt_active:
+                    # ICS Released - Close session and flush any remaining buffer
+                    self.is_ptt_active = False
+                    self.is_recording = False
+                    self.on_transcription("[Voice] ICS Released.")
+                    
+                    if len(self.audio_frames) > 0 and has_spoken:
+                        audio_np = np.concatenate(self.audio_frames, axis=0).flatten()
+                        self.audio_frames = []
+                        threading.Thread(target=self._transcribe_audio, args=(audio_np,), daemon=True).start()
+
+                time.sleep(chunk_check_interval)
+
+    def _check_binding_pressed(self, binding_str: str) -> bool:
+        """Evaluates whether the user's active PTT binding is currently triggered."""
+        if not binding_str:
+            return False
+        
+        binding_str = binding_str.strip()
+
+        if binding_str.startswith("Key_"):
+            key_name = binding_str.replace("Key_", "").lower()
+            if key_name in self.pressed_keys:
+                return True
+            if "alt" in key_name and any(k in self.pressed_keys for k in ["alt_l", "alt_r", "alt"]):
+                return True
+            if "shift" in key_name and "shift" in self.pressed_keys:
+                return True
+            if "ctrl" in key_name and "ctrl" in self.pressed_keys:
+                return True
+
+        elif binding_str.startswith("Joy_"):
+            try:
+                parts = binding_str.split("_")
+                joy_id = int(parts[1])
+                btn_id = int(parts[3])
+                
+                pygame.event.pump()
+                if joy_id < pygame.joystick.get_count():
+                    joystick = pygame.joystick.Joystick(joy_id)
+                    if btn_id < joystick.get_numbuttons() and joystick.get_button(btn_id) == 1:
+                        return True
+            except Exception:
+                pass
+
+        return False
+
+    def _transcribe_audio(self, audio_np):
+        """Runs Whisper transcription on a discrete VAD audio chunk."""
+        if self.model is None:
+            return
+
+        try:
+            if audio_np.dtype != np.float32:
+                audio_np = audio_np.astype(np.float32)
+
+            # Skip tiny noise bursts (< 0.3s)
+            if len(audio_np) < int(self.sample_rate * 0.3):
+                return
+
+            result = self.model.transcribe(
+                audio_np, 
+                language="en", 
+                condition_on_previous_text=False,
+                initial_prompt=self.initial_prompt
+            )
+            
+            text = result.get("text", "").strip()
+            if text:
+                self.on_transcription(f'[Jester Voice] You said: "{text}"')
+
+        except Exception as e:
+            self.on_transcription(f"[Voice Error] Transcription failed: {e}")
+
+    def stop(self):
+        self.is_running = False
+
+==============================
+FILE_PATH: .\core\main-orig.py
+==============================
+
+import os
+import sys
+import socket
+import threading
+import time
+import subprocess
+
+# --- SELF-HEALING PATCH FOR PYTHON 3.13 VENV TCL/TK BUG ---
+if 'TCL_LIBRARY' not in os.environ or 'TK_LIBRARY' not in os.environ:
+    base_dir = getattr(sys, 'base_prefix', sys.prefix)
+    tcl_path = os.path.join(base_dir, 'tcl', 'tcl8.6')
+    tk_path = os.path.join(base_dir, 'tcl', 'tk8.6')
+    if os.path.exists(tcl_path):
+        os.environ['TCL_LIBRARY'] = tcl_path
+    if os.path.exists(tk_path):
+        os.environ['TK_LIBRARY'] = tk_path
+# ---------------------------------------------------------
+
+import customtkinter as ctk
+
+# Set up overall appearance theme
+ctk.set_appearance_mode("Dark")
+ctk.set_default_color_theme("blue")
+
+class F14JesterApp(ctk.CTk):
+    def __init__(self):
+        super().__init__()
+
+        # Window configuration
+        self.title("F-14 Jester Assistant - Modular Control (Phase 1.3 - TCP Lifecycle)")
+        self.geometry("950x620")
+        self.minsize(750, 500)
+
+        # Configure grid weight for scaling
+        self.grid_rowconfigure(0, weight=1)
+        self.grid_columnconfigure(0, weight=1)
+
+        # Create Tab View for clean modular separation
+        self.tab_view = ctk.CTkTabview(self)
+        self.tab_view.grid(row=0, column=0, padx=15, pady=15, sticky="nsew")
+
+        # Define Tabs
+        self.tab_status = self.tab_view.add("Status & Telemetry")
+        self.tab_state = self.tab_view.add("State Engine")
+        self.tab_controls = self.tab_view.add("Bootstrap & Controls")
+        self.tab_config = self.tab_view.add("Configuration")
+
+        # Build individual tab layouts
+        self._build_status_tab()
+        self._build_state_tab()
+        self._build_controls_tab()
+        self._build_config_tab()
+
+        # Start background monitoring daemon thread for DCS process & TCP lifecycle server
+        self.start_background_monitor()
+
+    def _build_status_tab(self):
+        """Tab 1: Connection status, server export checks, and mode switching."""
+        self.tab_status.grid_columnconfigure(1, weight=1)
+
+        # DCS Process Status
+        lbl_dcs = ctk.CTkLabel(self.tab_status, text="DCS Process:", font=ctk.CTkFont(weight="bold"))
+        lbl_dcs.grid(row=0, column=0, padx=15, pady=10, sticky="w")
+        self.val_dcs_process = ctk.CTkLabel(self.tab_status, text="Checking...", text_color="orange")
+        self.val_dcs_process.grid(row=0, column=1, padx=15, pady=10, sticky="w")
+
+        # Mission State Status
+        lbl_mission = ctk.CTkLabel(self.tab_status, text="Mission State:", font=ctk.CTkFont(weight="bold"))
+        lbl_mission.grid(row=1, column=0, padx=15, pady=10, sticky="w")
+        self.val_mission_status = ctk.CTkLabel(self.tab_status, text="Waiting for cockpit...", text_color="orange")
+        self.val_mission_status.grid(row=1, column=1, padx=15, pady=10, sticky="w")
+
+        # Server Telemetry Status
+        lbl_server = ctk.CTkLabel(self.tab_status, text="Server Export Status:", font=ctk.CTkFont(weight="bold"))
+        lbl_server.grid(row=2, column=0, padx=15, pady=10, sticky="w")
+        self.val_server_status = ctk.CTkLabel(self.tab_status, text="Standby", text_color="gray")
+        self.val_server_status.grid(row=2, column=1, padx=15, pady=10, sticky="w")
+
+        # Active Architecture Mode
+        lbl_mode = ctk.CTkLabel(self.tab_status, text="Architecture Mode:", font=ctk.CTkFont(weight="bold"))
+        lbl_mode.grid(row=3, column=0, padx=15, pady=10, sticky="w")
+        self.val_mode = ctk.CTkLabel(self.tab_status, text="Pending Detection...", text_color="gray")
+        self.val_mode.grid(row=3, column=1, padx=15, pady=10, sticky="w")
+
+        # UDP/TCP Stream Data Box
+        lbl_stream = ctk.CTkLabel(self.tab_status, text="Telemetry & Lifecycle Stream Log:", font=ctk.CTkFont(weight="bold"))
+        lbl_stream.grid(row=4, column=0, padx=15, pady=5, sticky="nw")
+
+        self.txt_stream_log = ctk.CTkTextbox(self.tab_status, height=180)
+        self.txt_stream_log.grid(row=5, column=0, columnspan=2, padx=15, pady=5, sticky="nsew")
+        self.txt_stream_log.insert("0.0", "[System] Initializing TCP lifecycle server on port 7889...\n")
+        self.txt_stream_log.configure(state="disabled")
+
+    def _build_state_tab(self):
+        """Tab 2: Visualizing Jester's internal tracking states and macro history."""
+        self.tab_state.grid_columnconfigure(0, weight=1)
+        self.tab_state.grid_rowconfigure(1, weight=1)
+
+        lbl_header = ctk.CTkLabel(self.tab_state, text="Deterministic State Tracker", font=ctk.CTkFont(size=16, weight="bold"))
+        lbl_header.grid(row=0, column=0, padx=15, pady=10, sticky="w")
+
+        self.txt_state_log = ctk.CTkTextbox(self.tab_state)
+        self.txt_state_log.grid(row=1, column=0, padx=15, pady=5, sticky="nsew")
+        self.txt_state_log.insert("0.0", "[StateEngine] Standing by for aircraft sync...\n")
+        self.txt_state_log.configure(state="disabled")
+
+    def _build_controls_tab(self):
+        """Tab 3: Manual override and mandatory bootstrap macros."""
+        self.tab_controls.grid_columnconfigure(0, weight=1)
+
+        lbl_macro_header = ctk.CTkLabel(self.tab_controls, text="Bootstrap & Macro Controls", font=ctk.CTkFont(size=16, weight="bold"))
+        lbl_macro_header.grid(row=0, column=0, padx=15, pady=10, sticky="w")
+
+        lbl_desc = ctk.CTkLabel(
+            self.tab_controls, 
+            text="Use the air-spawn initialization anchor when operating on strict servers.",
+            text_color="gray"
+        )
+        lbl_desc.grid(row=1, column=0, padx=15, pady=5, sticky="w")
+
+        self.btn_bootstrap = ctk.CTkButton(
+            self.tab_controls, 
+            text="Execute Air-Spawn Bootstrap Macro\n(Master Arm ON | A/A Mode | DEST)",
+            height=50,
+            fg_color="#1f538d",
+            hover_color="#14375e",
+            command=self.trigger_bootstrap_macro
+        )
+        self.btn_bootstrap.grid(row=2, column=0, padx=15, pady=20, sticky="ew")
+
+        self.btn_reset = ctk.CTkButton(
+            self.tab_controls, 
+            text="Reset State Engine", 
+            fg_color="firebrick", 
+            hover_color="darkred",
+            command=self.reset_state_engine
+        )
+        self.btn_reset.grid(row=3, column=0, padx=15, pady=10, sticky="ew")
+
+    def _build_config_tab(self):
+        """Tab 4: Settings for ICS button binding and fallback toggle behavior."""
+        self.tab_config.grid_columnconfigure(1, weight=1)
+
+        lbl_ics_header = ctk.CTkLabel(self.tab_config, text="ICS PTT / Trigger Mapping", font=ctk.CTkFont(size=16, weight="bold"))
+        lbl_ics_header.grid(row=0, column=0, columnspan=2, padx=15, pady=10, sticky="w")
+
+        lbl_ics_desc = ctk.CTkLabel(self.tab_config, text="Configure the hotkey or joystick button used to trigger the assistant's voice/command input.", text_color="gray")
+        lbl_ics_desc.grid(row=1, column=0, columnspan=2, padx=15, pady=2, sticky="w")
+
+        lbl_ics_key = ctk.CTkLabel(self.tab_config, text="Active ICS Button:", font=ctk.CTkFont(weight="bold"))
+        lbl_ics_key.grid(row=2, column=0, padx=15, pady=15, sticky="w")
+
+        self.entry_ics = ctk.CTkEntry(self.tab_config, placeholder_text="e.g., Joy2_Button3 or Key_RControl")
+        self.entry_ics.grid(row=2, column=1, padx=15, pady=15, sticky="ew")
+        self.entry_ics.insert(0, "Key_RAlt")
+
+    def log_stream(self, message):
+        """Helper to append text to the telemetry stream log safely."""
+        self.txt_stream_log.configure(state="normal")
+        self.txt_stream_log.insert("end", message + "\n")
+        self.txt_stream_log.see("end")
+        self.txt_stream_log.configure(state="disabled")
+
+    def log_state(self, message):
+        """Helper to append text to the state engine log safely."""
+        self.txt_state_log.configure(state="normal")
+        self.txt_state_log.insert("end", message + "\n")
+        self.txt_state_log.see("end")
+        self.txt_state_log.configure(state="disabled")
+
+    def trigger_bootstrap_macro(self):
+        self.log_state("[Action] Executing Air-Spawn Bootstrap Macro (Master Arm ON | A/A Mode | DEST)... Synced.")
+        print("Bootstrap macro triggered.")
+
+    def reset_state_engine(self):
+        self.log_state("[System] State engine manually reset.")
+        print("State engine reset.")
+
+    def start_background_monitor(self):
+        """Starts the persistent background thread monitoring DCS process and TCP server."""
+        threading.Thread(target=self._monitor_worker, daemon=True).start()
+
+    def _is_dcs_running(self):
+        """Checks if dcs.exe is running using Windows tasklist (no external dependencies)."""
+        try:
+            startupinfo = subprocess.STARTUPINFO()
+            startupinfo.dwFlags |= subprocess.STARTF_USESHOWWINDOW if hasattr(subprocess, 'STARTF_USESHOWWINDOW') else 1
+            output = subprocess.check_output(
+                ["tasklist", "/fi", "imagename eq dcs.exe"], 
+                startupinfo=startupinfo, 
+                universal_newlines=True,
+                timeout=2
+            )
+            return "dcs.exe" in output.lower()
+        except Exception:
+            return False
+
+    def _monitor_worker(self):
+        TCP_IP = "127.0.0.1"
+        TCP_PORT = 7889  # Matches Lua export TCP port
+        
+        server_sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        server_sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        
+        try:
+            server_sock.bind((TCP_IP, TCP_PORT))
+            server_sock.listen(1)
+            server_sock.settimeout(1.0)
+        except Exception as e:
+            self.after(0, lambda: self.log_stream(f"[System] Failed to bind TCP port {TCP_PORT}: {e}"))
+            return
+
+        while True:
+            dcs_running = self._is_dcs_running()
+
+            if not dcs_running:
+                # DCS is completely closed
+                self.after(0, lambda: self.val_dcs_process.configure(text="Not Running", text_color="gray"))
+                self.after(0, lambda: self.val_mission_status.configure(text="Waiting for DCS...", text_color="gray"))
+                self.after(0, lambda: self.val_server_status.configure(text="Standby", text_color="gray"))
+                self.after(0, lambda: self.val_mode.configure(text="Idle (Waiting for Simulator)", text_color="gray"))
+                time.sleep(3)
+                continue
+
+            # DCS Process IS Running!
+            self.after(0, lambda: self.val_dcs_process.configure(text="Running (DCS.exe)", text_color="green"))
+            self.after(0, lambda: self.val_mission_status.configure(text="In Menu / Main Screen", text_color="orange"))
+
+            try:
+                # Wait for DCS Export.lua to connect back to us
+                conn, addr = server_sock.accept()
+                conn.settimeout(3.0)
+                
+                # Connection established -> Mission Loaded!
+                self.after(0, lambda: self.val_mission_status.configure(text="Mission Loaded (TCP Connected)", text_color="cyan"))
+                self.after(0, lambda: self.val_server_status.configure(text="Active (TCP Reverse-Link)", text_color="green"))
+                self.after(0, lambda: self.val_mode.configure(text="Deterministic State Engine (Live)", text_color="cyan"))
+                self.after(0, lambda: self.log_stream(f"[Network] DCS connected from {addr}"))
+
+                # Keep connection alive while receiving heartbeat/data
+                while dcs_running:
+                    try:
+                        data = conn.recv(1024)
+                        if not data:
+                            break  # Client disconnected (Mission ended)
+                    except socket.timeout:
+                        if not self._is_dcs_running():
+                            break
+
+                conn.close()
+                self.after(0, lambda: self.val_mission_status.configure(text="In Menu / Main Screen", text_color="orange"))
+                self.after(0, lambda: self.val_server_status.configure(text="Standby", text_color="gray"))
+                self.after(0, lambda: self.log_stream("[System] DCS TCP connection closed. Mission ended."))
+
+            except socket.timeout:
+                pass
+            except Exception:
+                pass
+
+            time.sleep(1)
+
+if __name__ == "__main__":
+    app = F14JesterApp()
+    app.mainloop()
+
+==============================
+FILE_PATH: .\core\main.py
+==============================
+
+import os
+import sys
+import json
+from pathlib import Path
+
+# --- SELF-HEALING PATCH FOR PYTHON 3.13 VENV TCL/TK BUG ---
+if 'TCL_LIBRARY' not in os.environ or 'TK_LIBRARY' not in os.environ:
+    base_dir = getattr(sys, 'base_prefix', sys.prefix)
+    tcl_path = os.path.join(base_dir, 'tcl', 'tcl8.6')
+    tk_path = os.path.join(base_dir, 'tcl', 'tk8.6')
+    if os.path.exists(tcl_path):
+        os.environ['TCL_LIBRARY'] = tcl_path
+    if os.path.exists(tk_path):
+        os.environ['TK_LIBRARY'] = tk_path
+# ---------------------------------------------------------
+
+from app_gui import F14JesterGUI
+from dcs_monitor import DCSLifecycleMonitor
+from jester_voice import JesterVoiceEngine
+from jester_actions import DCSActionExecutor
+
+CONFIG_FILE = Path(__file__).resolve().parent / "config.json"
+
+class JesterAssistantApp(F14JesterGUI):
+    def __init__(self):
+        super().__init__()
+
+        # Action Executor routes parsing and key injection logs to the State/Activity feed
+        self.action_executor = DCSActionExecutor(
+            on_log=lambda msg: self.after(0, lambda: self.log_state(f"[Action] {msg}"))
+        )
+
+        # Load saved ICS binding if config exists
+        self.load_ics_config()
+
+        # Defer starting background threads safely after mainloop is initialized
+        self.after(200, self.start_background_services)
+
+    def load_ics_config(self):
+        """Loads saved ICS PTT binding from config.json."""
+        try:
+            if CONFIG_FILE.exists():
+                with open(CONFIG_FILE, "r") as f:
+                    data = json.load(f)
+                    saved_binding = data.get("ics_binding", "Key_RAlt")
+                    self.entry_ics.delete(0, "end")
+                    self.entry_ics.insert(0, saved_binding)
+                    print(f"[CONFIG] Loaded saved PTT binding: {saved_binding}")
+        except Exception as e:
+            print(f"[CONFIG] Could not load config: {e}")
+
+    def save_ics_config(self):
+        """Saves current ICS PTT binding to config.json."""
+        try:
+            current_binding = self.entry_ics.get()
+            data = {"ics_binding": current_binding}
+            with open(CONFIG_FILE, "w") as f:
+                json.dump(data, f, indent=2)
+        except Exception as e:
+            print(f"[CONFIG] Could not save config: {e}")
+
+    def start_background_services(self):
+        """Starts background network and voice threads safely."""
+        self.monitor = DCSLifecycleMonitor(
+            on_status_update=lambda *args: self.after(0, lambda: self.update_status_labels(*args)),
+            # Lifecycle/system messages stay strictly in the Status tab stream log
+            on_stream_log=lambda msg: self.after(0, lambda: self.log_stream(f"[Lifecycle] {msg}")),
+            on_telemetry_data=lambda data: self.after(0, lambda: self.handle_telemetry(data))
+        )
+        self.monitor.start()
+
+        self.voice_engine = JesterVoiceEngine(
+            get_active_binding_func=lambda: self.entry_ics.get(),
+            # Voice engine transcripts/activity route to the State/Activity log feed
+            on_transcription=lambda msg: self.after(0, lambda: self.handle_voice_transcript(msg))
+        )
+        self.voice_engine.start()
+
+    def handle_voice_transcript(self, message):
+        """Routes voice events and transcripts directly to the Activity/State feed."""
+        self.log_state(f"[Voice] {message}")
+        
+        if message.startswith("[Jester Voice] You said:"):
+            try:
+                spoken_text = message.split('"')[1]
+                self.action_executor.execute_command(spoken_text)
+            except Exception:
+                pass
+
+    def handle_telemetry(self, data):
+        """Processes incoming JSON telemetry and updates the State / Decision feed."""
+        aircraft = data.get("aircraft", "Unknown")
+        t = data.get("time", 0.0)
+        
+        # 1. Extract the specific states requested
+        on_ground_val = data.get("on_ground", 1)
+        ground_status = "WEIGHT ON WHEELS (DOWN)" if on_ground_val else "AIRBORNE (RETRACTED)"
+        
+        modes = data.get("modes", {})
+        # Determine active master display mode
+        if modes.get("aa", 0) > 0:
+            master_display_mode = "Air-to-Air (AA)"
+        elif modes.get("ag", 0) > 0:
+            master_display_mode = "Air-to-Ground (AG)"
+        elif modes.get("ldg", 0) > 0:
+            master_display_mode = "Landing (LDG)"
+        elif modes.get("to", 0) > 0:
+            master_display_mode = "Takeoff (TO)"
+        elif modes.get("cruise", 0) > 0:
+            master_display_mode = "Cruise / Standby"
+        else:
+            master_display_mode = "Cruise / Standby"
+
+        master_arm_data = data.get("master_arm", {})
+        cover = master_arm_data.get("cover", 0)
+        switch = master_arm_data.get("switch", 0)
+        
+        if cover > 0 and switch > 0:
+            master_arm_state = "ARMED"
+        elif cover > 0:
+            master_arm_state = "COVER OPEN (SAFE)"
+        else:
+            master_arm_state = "SAFE"
+        
+        self.update_state_labels(
+            aircraft=aircraft,
+            ground_text=ground_status,
+            ground_color="orange" if "DOWN" in ground_status else "cyan",
+            mode_text=master_display_mode,
+            arm_text=master_arm_state,
+            arm_color="red" if master_arm_state == "ARMED" else "green"
+        )
+
+        # 2. Format clean logging string for the activity feed
+        log_msg = (
+            f"[t={t:.1f}s] {aircraft} | "
+            f"Ground: {ground_status} | "
+            f"Mode: {master_display_mode} | "
+            f"Master Arm: {master_arm_state}"
+        )
+        self.log_state(f"[StateEngine] {log_msg}")
+
+    def destroy(self):
+        """Save configuration automatically when the application closes."""
+        self.save_ics_config()
+        super().destroy()
+
+if __name__ == "__main__":
+    app = JesterAssistantApp()
+    app.mainloop()
+
+==============================
+FILE_PATH: .\core\master_actions.json
+==============================
+
+{
+"radio.arc182.tune_manual": {
+    "category": "radio",
+    "display_name": "AN/ARC-182 Manual Tune",
+    "handler": "frequency_digit_wheel",
+    "params": {
+      "type": "mhz",
+      "min": 30.0,
+      "max": 399.975,
+      "steps": ["hundreds", "tens", "ones", "first_decimal", "last_two_decimals"]
+    }
+  },
+  "radio.arc182.select_preset": {
+    "category": "radio",
+    "display_name": "AN/ARC-182 Channel Select",
+    "handler": "enum_selection",
+    "params": {
+      "type": "channel",
+      "range": [1, 20]
+    }
+  },
+  "radio.tac.tune": {
+    "category": "radio",
+    "display_name": "Tune Tactical Radio",
+    "handler": "dynamic_terminal",
+    "params": {
+      "source": "runtime_mission_list"
+    }
+  },
+  "radar.a2a.set_mode": {
+    "category": "radar",
+    "display_name": "Set A2A Radar Mode",
+    "handler": "enum_selection",
+    "params": {
+      "options": ["RWS", "TWS AUTO", "TWS MAN", "PULSE SEARCH", "PD STT", "PULSE STT"]
+    }
+  },
+  "radar.a2a.set_elevation": {
+    "category": "radar",
+    "display_name": "Set Radar Elevation",
+    "handler": "enum_selection",
+    "params": {
+      "options": ["CENTER", "UP 1", "UP 2", "DOWN 1", "DOWN 2"]
+    }
+  },
+  "radar.tid.set_range": {
+    "category": "radar",
+    "display_name": "Set TID Range",
+    "handler": "enum_selection",
+    "params": {
+      "options": [25, 50, 100, 200, 400]
+    }
+  },
+  "radar.tid.set_mode": {
+    "category": "radar",
+    "display_name": "Set TID Display Mode",
+    "handler": "enum_selection",
+    "params": {
+      "options": ["AIRCRAFT", "GROUND", "ATTK"]
+    }
+  },
+  "nav.tacan.tune_ground": {
+    "category": "navigation",
+    "display_name": "Tune TACAN Ground Station",
+    "handler": "frequency_input",
+    "params": {
+      "type": "channel_xy",
+      "valid_bands": ["X", "Y"]
+    }
+  },
+  "nav.tacan.set_mode": {
+    "category": "navigation",
+    "display_name": "Set TACAN Mode",
+    "handler": "enum_selection",
+    "params": {
+      "options": ["OFF", "REC", "T/R", "A/A"]
+    }
+  },
+  "nav.steerpoint.select": {
+    "category": "navigation",
+    "display_name": "Select Active Steerpoint",
+    "handler": "dynamic_terminal",
+    "params": {
+      "source": "steerpoint_list"
+    }
+  },
+  "crew.utility.eject_command": {
+    "category": "utility",
+    "display_name": "Bailout / Eject",
+    "handler": "direct_command",
+    "params": {}
+  }
+}
+
+==============================
+FILE_PATH: .\core\ptt_config.json
+==============================
+
+{
+  "joystick_id": 1,
+  "ptt_ics": 55
+}
+
+==============================
+FILE_PATH: .\core\ptt_detector.py
+==============================
+
+import pygame
+import time
+import json
+from pathlib import Path
+
+SCRIPT_DIR = Path(__file__).resolve().parent
+DEFAULT_CONFIG_PATH = SCRIPT_DIR / "ptt_config.json"
+
+class PTTDetector:
+    def __init__(self, config_path=DEFAULT_CONFIG_PATH):
+        self.config_path = Path(config_path)
+        self.joystick_id = None
+        self.ptt_ics = None
+        self.joy = None
+
+        pygame.init()
+        pygame.joystick.init()
+
+        count = pygame.joystick.get_count()
+        if count == 0:
+            print("[PTT] Warning: No joysticks detected via Pygame. Falling back to keyboard bindings.")
+
+        # Try loading saved config with re-bind prompt
+        if self.config_path.exists() and count > 0:
+            try:
+                with open(self.config_path, "r") as f:
+                    config = json.load(f)
+                    self.joystick_id = config.get("joystick_id", 0)
+                    self.ptt_ics = config.get("ptt_ics", config.get("ptt_comm1"))
+
+                self.joy = pygame.joystick.Joystick(self.joystick_id)
+                self.joy.init()
+                print(f"[PTT] Loaded Device : {self.joy.get_name()}")
+                print(f"[PTT] ICS Button    : Button {self.ptt_ics}")
+
+                use_saved = input("\nUse saved config? [Y/n]: ").strip().lower()
+                if use_saved != 'n':
+                    return
+            except Exception as e:
+                print(f"[PTT] Error loading config ({e}). Starting wizard...")
+
+        self._auto_detect()
+
+    def _auto_detect(self):
+        count = pygame.joystick.get_count()
+        
+        print("\n================ PILOT ICS / PTT CONFIGURATION ================")
+        print(f"Found {count} joystick(s):")
+        for i in range(count):
+            j = pygame.joystick.Joystick(i)
+            j.init()
+            print(f"  [{i}] {j.get_name()} ({j.get_numbuttons()} buttons)")
+        
+        if count > 0:
+            choice = input(f"\nSelect your HOTAS Throttle ID [0-{count-1}]: ").strip()
+            try:
+                self.joystick_id = int(choice)
+            except ValueError:
+                self.joystick_id = 0
+            
+            self.joy = pygame.joystick.Joystick(self.joystick_id)
+            self.joy.init()
+            print(f"\nUsing: {self.joy.get_name()}")
+
+            # Snapshot current states so we ignore anything already held or toggled on
+            pygame.event.pump()
+            initial_states = [self.joy.get_button(i) for i in range(self.joy.get_numbuttons())]
+
+            # Detect ICS PTT via Rising Edge (must press it *after* prompt appears)
+            print("\nPRESS AND HOLD YOUR ICS (JESTER) BUTTON ON YOUR THROTTLE NOW...")
+            self.ptt_ics = None
+            while self.ptt_ics is None:
+                pygame.event.pump()
+                for event in pygame.event.get():
+                    pass  # Flush event queue
+                
+                for i in range(self.joy.get_numbuttons()):
+                    current_state = self.joy.get_button(i)
+                    # Trigger ONLY if it wasn't pressed initially and is now pressed
+                    if current_state and not initial_states[i]:
+                        self.ptt_ics = i
+                        break
+                
+                time.sleep(0.02)
+                
+            print(f"-> Mapped ICS to Button {self.ptt_ics}")
+            
+            # Wait for release (edge detection going back to False)
+            print("Release your ICS button...")
+            while self.joy.get_button(self.ptt_ics):
+                pygame.event.pump()
+                for event in pygame.event.get():
+                    pass
+                time.sleep(0.05)
+            
+            time.sleep(0.2)  # Brief debounce
+        else:
+            self.joystick_id = 0
+            self.ptt_ics = None
+
+        # Save configuration
+        config = {
+            "joystick_id": self.joystick_id,
+            "ptt_ics": self.ptt_ics
+        }
+        with open(self.config_path, "w") as f:
+            json.dump(config, f, indent=2)
+        print(f"\n[PTT] Config saved to {self.config_path.name}")
+
+    def get_active_radio(self) -> int:
+        pygame.event.pump()
+        for event in pygame.event.get():
+            pass  # Keep event queue clean during main loop polling
+        
+        # Check HOTAS ICS button if initialized
+        if self.joy and self.ptt_ics is not None:
+            if self.joy.get_button(self.ptt_ics):
+                return 1  # 1 = Active ICS / Jester Copilot
+
+        # Keyboard Fallback (LALT = ICS)
+        keys = pygame.key.get_pressed()
+        if keys[pygame.K_LALT]:
+            return 1
+
+        return 0
+
+==============================
+FILE_PATH: .\core\state_engine.py
+==============================
+
+import time
+from input_driver import DirectInputDriver
+
+class JesterStatefulEngine:
+    def __init__(self, driver: DirectInputDriver):
+        self.driver = driver
+        self.is_open = False
+        self.last_activity = 0.0
+        self.timeout_sec = 5.0
+
+    def idempotent_flush(self):
+        """Forces UI to CLOSED using discrete Close Menu + fallback slot 8."""
+        self.driver.close_menu()
+        self.driver.fire_command_slot(8)
+        self.is_open = False
+        print("[ENGINE] Universal flush executed. Menu State: CLOSED.")
+
+    def execute_macro(self, slot_macro: list[int]):
+        """Executes full transactional macro sequence."""
+        if not slot_macro:
+            return
+            
+        self.idempotent_flush()
+        
+        # Open Jester Wheel
+        self.driver.toggle_menu()
+        self.is_open = True
+        
+        # Dispatch command slots
+        for slot in slot_macro:
+            self.driver.fire_command_slot(slot)
+            
+        self.is_open = False
+        self.last_activity = time.time()
+        print(f"[ENGINE] Executed slot macro: {slot_macro}")
+
+    def tick_watchdog(self):
+        if self.is_open and (time.time() - self.last_activity > self.timeout_sec):
+            print("[WATCHDOG] Menu inactivity timeout. Resetting state.")
+            self.idempotent_flush()
+
+==============================
+FILE_PATH: .\core\transcriber.py
+==============================
+
+import io
+import numpy as np
+from faster_whisper import WhisperModel
+
+class WhisperTranscriber:
+    def __init__(self, model_size: str = "base.en", device: str = "cpu", compute_type: str = "int8"):
+        print(f"Loading Whisper model ({model_size}) on {device} ({compute_type})...")
+        self.model = WhisperModel(model_size, device=device, compute_type=compute_type)
+
+    def transcribe_audio(self, audio_input) -> str:
+        # Wrap raw bytes in BytesIO if passed, otherwise accept float32 array directly
+        if isinstance(audio_input, bytes):
+            audio_input = io.BytesIO(audio_input)
+
+        segments, info = self.model.transcribe(
+            audio_input,
+            beam_size=1,
+            vad_filter=True
+        )
+        text = " ".join([segment.text for segment in segments]).strip()
+        return text
+
+==============================
+FILE_PATH: .\core\vocabulary.json
+==============================
+
+{
+  "aviation_context": "Jester, DCS, radar, lock target, bogey, bandit, Fox 1, Fox 2, Fox 3, missile.",
+  "commands": "toggle menu, option 1, option 2, option 3, option 4, option 5, option 6, option 7, option 8, exit, quit, cancel, abort, abolt."
+}
+
+==============================
+FILE_PATH: .\core\wheel_mappings.json
+==============================
+
+{
+  "version": "1.0.0",
+  "module": "DCS_F14_Jester",
+  "bindings": [
+    {
+      "action_id": "radio.arc182.tune_manual",
+      "base_sequence": [1, 4],
+      "route_alias": "arc182_manual_tuning",
+      "sub_wheels": {
+        "hundreds": {
+          "1": 1,
+          "2": 2,
+          "3": 3,
+          "0": 8
+        },
+        "single_digit": {
+          "page_1": {
+            "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7
+          },
+          "next_page_key": 8,
+          "page_2": {
+            "8": 8, "9": 7, "0": 6
+          }
+        },
+        "last_two_decimals": {
+          "00": 1,
+          "25": 2,
+          "50": 3,
+          "75": 4
+        }
+      }
+    },
+    {
+      "action_id": "radio.arc182.select_preset",
+      "sequence": [1, 1],
+      "route_alias": "radio_top_preset"
+    },
+    {
+      "action_id": "radio.tac.tune",
+      "sequence": [1, 8],
+      "route_alias": "radio_top_shortcut"
+    },
+    {
+      "action_id": "radio.tac.tune",
+      "sequence": [5, 5, 4],
+      "route_alias": "navigation_sub_radio_tac"
+    },
+    {
+      "action_id": "radar.a2a.set_mode",
+      "sequence": [2, 1],
+      "route_alias": "a2a_radar_modes"
+    },
+    {
+      "action_id": "radar.a2a.set_elevation",
+      "sequence": [2, 3],
+      "route_alias": "a2a_radar_elevation"
+    },
+    {
+      "action_id": "radar.tid.set_range",
+      "sequence": [3, 3],
+      "route_alias": "tid_range_control"
+    },
+    {
+      "action_id": "radar.tid.set_mode",
+      "sequence": [3, 1],
+      "route_alias": "tid_display_mode"
+    },
+    {
+      "action_id": "nav.tacan.tune_ground",
+      "sequence": [5, 5, 3],
+      "route_alias": "navigation_tacan_manual"
+    },
+    {
+      "action_id": "nav.tacan.set_mode",
+      "sequence": [5, 5, 1],
+      "route_alias": "navigation_tacan_mode"
+    },
+    {
+      "action_id": "nav.steerpoint.select",
+      "sequence": [5, 1],
+      "route_alias": "navigation_steerpoints"
+    }
+  ]
+}
+
+==============================
+FILE_PATH: .\core\config\navigation.json
+==============================
+
+{
+  "domain": "navigation",
+  "root_key": 5,
+  "nodes": {
+    "select_steerpoint": {
+      "base_sequence": [5, 1],
+      "handler": "slot_selection"
+    },
+    "restore_steerpoint": {
+      "base_sequence": [5, 2],
+      "is_leaf": true
+    },
+    "manual_coordinate_entry": {
+      "base_sequence": [5, 3],
+      "handler": "coordinate_entry_18step"
+    },
+    "steerpoint_from_map": {
+      "base_sequence": [5, 4],
+      "is_dynamic": true
+    },
+    "tacan_bridge": {
+      "base_sequence": [5, 5],
+      "sub_wheels": {
+        "select_mode": [5, 5, 1],
+        "tune_channel": { "sequence": [5, 5, 2], "handler": "tacan_bounded_entry" },
+        "tune_ground": { "sequence": [5, 5, 3], "is_dynamic": true },
+        "tune_tactical": { "sequence": [5, 5, 4], "is_dynamic": true }
+      }
+    },
+    "nav_grid": {
+      "base_sequence": [5, 6],
+      "sub_wheels": {
+        "toggle": [5, 6, 1],
+        "manual_ref": { "sequence": [5, 6, 2], "handler": "coordinate_entry_18step" },
+        "map_ref": { "sequence": [5, 6, 3], "is_dynamic": true },
+        "relative_heading": [5, 6, 4],
+        "absolute_heading": [5, 6, 5],
+        "coverage": [5, 6, 6],
+        "sectors": [5, 6, 7],
+        "center_aircraft": [5, 6, 8]
+      }
+    }
+  }
+}
+
+==============================
+FILE_PATH: .\core\config\shared_wheels.json
+==============================
+
+{
+  "version": "1.0.0",
+  "shared_sub_wheels": {
+    "standard_base10_digit": {
+      "page_1": { "1": 1, "2": 2, "3": 3, "4": 4, "5": 5, "6": 6, "7": 7 },
+      "next_page_key": 8,
+      "page_2": { "8": 8, "9": 7, "0": 6 }
+    }
+  }
+}
+
+==============================
+FILE_PATH: .\core\config\master_actions\radios.json
+==============================
+
+{
+  "category": "radios",
+  "version": "1.0.0",
+  "actions": {
+    "radio.arc182.use_guard": {
+      "mapping_path": "radios.branches.arc182.use_guard",
+      "display_name": "AN/ARC-182 Use Guard",
+      "handler": "direct_command"
+    },
+    "radio.arc182.use_manual": {
+      "mapping_path": "radios.branches.arc182.use_manual",
+      "display_name": "AN/ARC-182 Use Manual Frequency",
+      "handler": "direct_command"
+    },
+    "radio.arc182.use_channel": {
+      "mapping_path": "radios.branches.arc182.use_channel",
+      "display_name": "AN/ARC-182 Use Preset Channel",
+      "handler": "direct_command"
+    },
+    "radio.arc182.tune_manual": {
+      "mapping_path": "radios.branches.arc182.tune_manual",
+      "display_name": "AN/ARC-182 Manual Tune",
+      "handler": "frequency_digit_wheel",
+      "params": {
+        "type": "mhz",
+        "min": 30.0,
+        "max": 399.975,
+        "steps": [
+          { "name": "hundreds", "input_type": "direct_lookup" },
+          { "name": "tens", "input_type": "paginated_digit" },
+          { "name": "ones", "input_type": "paginated_digit" },
+          { "name": "first_decimal", "input_type": "paginated_digit" },
+          { "name": "last_two_decimals", "input_type": "direct_lookup" }
+        ]
+      }
+    },
+    "radio.arc182.select_channel": {
+      "mapping_path": "radios.branches.arc182.select_channel",
+      "display_name": "AN/ARC-182 Select Channel Preset",
+      "handler": "channel_bucket_select",
+      "params": { "type": "channel", "min": 1, "max": 30 }
+    },
+    "radio.arc182.set_mode": {
+      "mapping_path": "radios.branches.arc182.set_mode",
+      "display_name": "AN/ARC-182 Set Radio Mode",
+      "handler": "enum_selection",
+      "params": {
+        "steps": [
+          { "name": "mode", "input_type": "direct_lookup" }
+        ]
+      }
+    },
+    "radio.arc182.tune_atc": {
+      "mapping_path": "radios.branches.arc182.tune_atc",
+      "display_name": "AN/ARC-182 Tune ATC (Dynamic Terminal)",
+      "handler": "dynamic_terminal",
+      "params": { "requires_manual_completion": true }
+    },
+    "radio.arc182.tune_tac": {
+      "mapping_path": "radios.branches.arc182.tune_tac",
+      "display_name": "AN/ARC-182 Tune Tactical (Dynamic Terminal)",
+      "handler": "dynamic_terminal",
+      "params": { "requires_manual_completion": true }
+    },
+    "radio.arc182.next_channel": {
+      "mapping_path": "radios.branches.arc182.next_channel",
+      "display_name": "AN/ARC-182 Next Channel",
+      "handler": "direct_command"
+    },
+    "radio.arc182.prev_channel": {
+      "mapping_path": "radios.branches.arc182.prev_channel",
+      "display_name": "AN/ARC-182 Previous Channel",
+      "handler": "direct_command"
+    },
+    "radio.arc159.tune_manual": {
+      "mapping_path": "radios.branches.arc159.tune_manual",
+      "display_name": "AN/ARC-159 UHF Manual Tune",
+      "handler": "frequency_digit_wheel",
+      "params": {
+        "type": "mhz",
+        "min": 225.0,
+        "max": 399.975,
+        "steps": [
+          { "name": "hundreds", "input_type": "direct_lookup" },
+          { "name": "tens", "input_type": "paginated_digit" },
+          { "name": "ones", "input_type": "paginated_digit" },
+          { "name": "first_decimal", "input_type": "paginated_digit" },
+          { "name": "last_two_decimals", "input_type": "direct_lookup" }
+        ]
+      }
+    },
+    "radio.arc159.select_preset": {
+      "mapping_path": "radios.branches.arc159.select_preset",
+      "display_name": "AN/ARC-159 Select Preset Channel",
+      "handler": "channel_bucket_select",
+      "params": { "type": "channel", "min": 1, "max": 20 }
+    },
+    "radio.datalink.set_mode": {
+      "mapping_path": "radios.branches.datalink.set_mode",
+      "display_name": "Data Link Set Mode",
+      "handler": "enum_selection",
+      "params": {
+        "enum": ["TACTICAL", "FIGHTER", "OFF"]
+      }
+    },
+    "radio.datalink.mode_tactical": {
+      "mapping_path": "radios.branches.datalink.set_mode.slots.tactical",
+      "display_name": "Data Link Select Tactical Mode",
+      "handler": "direct_command"
+    },
+    "radio.datalink.mode_fighter": {
+      "mapping_path": "radios.branches.datalink.set_mode.slots.fighter",
+      "display_name": "Data Link Select Fighter-to-Fighter Mode",
+      "handler": "direct_command"
+    },
+    "radio.datalink.mode_off": {
+      "mapping_path": "radios.branches.datalink.set_mode.slots.off",
+      "display_name": "Data Link Select Off",
+      "handler": "direct_command"
+    },
+    "radio.datalink.select_frequency_preset": {
+      "mapping_path": "radios.branches.datalink.set_frequency_preset",
+      "display_name": "Data Link Select Frequency Preset Bucket",
+      "handler": "slot_selection",
+      "params": {
+        "type": "frequency_bucket",
+        "slots_per_page": 8,
+        "pages": 2
+      }
+    },
+    "radio.datalink.set_host": {
+      "mapping_path": "radios.branches.datalink.set_host",
+      "display_name": "Data Link Select Host Unit",
+      "handler": "dynamic_list",
+      "params": {
+        "target_filter": ["CARRIER", "CRUISER", "AWACS", "NTDS"]
+      }
+    }
+  }
+}
+
+==============================
+FILE_PATH: .\core\config\master_actions\utility.json
+==============================
+
+{
+  "category": "utility",
+  "version": "1.1.0",
+  "actions": {
+    "utility.navigation.select_steerpoint": {
+      "mapping_path": "utility.branches.navigation.select_steerpoint",
+      "description": "Select active steerpoint slot (1-8)",
+      "handler": "slot_selection",
+      "params": { "type": "slot_index", "min": 1, "max": 8 }
+    },
+    "utility.navigation.restore_steerpoints": {
+      "mapping_path": "utility.branches.navigation.restore_steerpoints",
+      "description": "Restores mission default steerpoint coordinates",
+      "handler": "direct_command"
+    },
+    "utility.navigation.manual_coordinate_entry": {
+      "mapping_path": "utility.branches.navigation.manual_steerpoint_entry",
+      "description": "Stream 18-keystroke lat/long coordinate payload",
+      "handler": "coordinate_18step",
+      "params": { "fields": ["latitude", "longitude"] }
+    },
+    "utility.navigation.steerpoint_from_map": {
+      "mapping_path": "utility.branches.navigation.steerpoint_from_map",
+      "description": "Triggers interactive F10 map picker for steerpoint selection",
+      "handler": "interactive_map"
+    },
+    "utility.navigation.tacan_set_mode": {
+      "mapping_path": "utility.branches.navigation.tacan_bridge.slots.mode",
+      "description": "Set TACAN mode (OFF, REC, T/R, A/A, BCN)",
+      "handler": "enum_selection",
+      "params": { "enum": ["OFF", "REC", "TR", "AA", "BCN"] }
+    },
+    "utility.navigation.tacan_tune_channel": {
+      "mapping_path": "utility.branches.navigation.tacan_bridge.slots.channel",
+      "description": "Tune TACAN channel using bounded mask logic",
+      "handler": "tacan_bounded",
+      "params": { "channel_range": [1, 126], "band": ["X", "Y"] }
+    },
+    "utility.navigation.tacan_tune_ground": {
+      "mapping_path": "utility.branches.navigation.tacan_bridge.slots.ground_station",
+      "description": "Tune airfield/ground TACAN station from dynamic list",
+      "handler": "dynamic_list"
+    },
+    "utility.navigation.tacan_tune_tactical": {
+      "mapping_path": "utility.branches.navigation.tacan_bridge.slots.tactical_unit",
+      "description": "Tune carrier/tanker TACAN station from dynamic list",
+      "handler": "dynamic_list"
+    },
+    "utility.navigation.grid_toggle": {
+      "mapping_path": "utility.branches.navigation.nav_grid.slots.toggle",
+      "description": "Toggle TID Navgrid visibility",
+      "handler": "direct_command"
+    },
+    "utility.navigation.grid_set_manual_ref": {
+      "mapping_path": "utility.branches.navigation.nav_grid.slots.manual_ref",
+      "description": "Set Navgrid reference point via 18-keystroke coordinate entry",
+      "handler": "coordinate_18step",
+      "params": { "fields": ["latitude", "longitude"] }
+    },
+    "utility.navigation.grid_set_relative_heading": {
+      "mapping_path": "utility.branches.navigation.nav_grid.slots.relative_heading",
+      "description": "Set Navgrid orientation relative to aircraft nose",
+      "handler": "slot_selection"
+    },
+    "utility.navigation.grid_set_absolute_heading": {
+      "mapping_path": "utility.branches.navigation.nav_grid.slots.absolute_heading",
+      "description": "Set Navgrid orientation to absolute magnetic bearing",
+      "handler": "slot_selection"
+    },
+    "utility.navigation.grid_set_coverage": {
+      "mapping_path": "utility.branches.navigation.nav_grid.slots.coverage",
+      "description": "Set Navgrid angular coverage arc",
+      "handler": "slot_selection"
+    },
+    "utility.navigation.grid_set_sectors": {
+      "mapping_path": "utility.branches.navigation.nav_grid.slots.sectors",
+      "description": "Set Navgrid sector division count",
+      "handler": "slot_selection"
+    },
+    "utility.navigation.grid_recenter": {
+      "mapping_path": "utility.branches.navigation.nav_grid.slots.center_aircraft",
+      "description": "Recenter TID Navgrid origin to current aircraft position",
+      "handler": "direct_command"
+    },
+    "utility.crew_contract.toggle_active_state": {
+      "mapping_path": "utility.branches.crew_contract.toggle_active_state",
+      "description": "Crew Contract Toggle Active State",
+      "handler": "state_toggle",
+      "params": { "states": ["ACTIVE", "INACTIVE"], "default_state": "ACTIVE" }
+    },
+    "utility.crew_contract.toggle_talking": {
+      "mapping_path": "utility.branches.crew_contract.toggle_talking",
+      "description": "Crew Contract Toggle Talking State",
+      "handler": "state_toggle",
+      "params": { "states": ["TALKING", "NO_TALKING"], "default_state": "TALKING" }
+    },
+    "utility.crew_contract.toggle_ejection": {
+      "mapping_path": "utility.branches.crew_contract.toggle_ejection",
+      "description": "Crew Contract Toggle Ejection Mode",
+      "handler": "state_toggle",
+      "params": { "states": ["BOTH", "RIO_ONLY"], "default_state": "BOTH" }
+    },
+    "utility.crew_contract.toggle_landing_callouts": {
+      "mapping_path": "utility.branches.crew_contract.toggle_landing_callouts",
+      "description": "Crew Contract Toggle Landing Callouts",
+      "handler": "state_toggle",
+      "params": { "states": ["ENABLED", "DISABLED"], "default_state": "ENABLED" }
+    },
+    "utility.crew_contract.toggle_auto_expand": {
+      "mapping_path": "utility.branches.crew_contract.toggle_auto_expand",
+      "description": "Crew Contract Toggle Auto Expand",
+      "handler": "state_toggle",
+      "params": { "states": ["ENABLED", "DISABLED"], "default_state": "ENABLED" }
+    },
+    "utility.crew_contract.toggle_auto_vid": {
+      "mapping_path": "utility.branches.crew_contract.toggle_auto_vid",
+      "description": "Crew Contract Toggle Auto VID",
+      "handler": "state_toggle",
+      "params": { "states": ["ENABLED", "DISABLED"], "default_state": "ENABLED" }
+    },
+    "utility.crew_contract.toggle_no_reply": {
+      "mapping_path": "utility.branches.crew_contract.toggle_no_reply",
+      "description": "Crew Contract Toggle No-Reply Target Classification",
+      "handler": "state_toggle",
+      "params": { "states": ["BANDIT", "BOGEY"], "default_state": "BANDIT" }
+    }
+  }
+}
+
+==============================
+FILE_PATH: .\core\config\wheel_mappings\navigation.json
+==============================
+
+{
+  "domain": "navigation",
+  "root_key": 5,
+  "branches": {
+    "select_steerpoint": {
+      "action_id": "nav.select_steerpoint",
+      "route": [5, 1],
+      "type": "slot_selection",
+      "pages": 2,
+      "slots_per_page": 8
+    },
+    "restore_steerpoints": {
+      "action_id": "nav.restore_steerpoints",
+      "route": [5, 2],
+      "type": "leaf",
+      "description": "Restores mission default steerpoint coordinates"
+    },
+    "manual_steerpoint_entry": {
+      "action_id": "nav.manual_coordinate_entry",
+      "route": [5, 3],
+      "type": "sequence_handler",
+      "handler": "coordinate_entry_18step"
+    },
+    "steerpoint_from_map": {
+      "action_id": "nav.steerpoint_from_map",
+      "route": [5, 4],
+      "type": "interactive_map"
+    },
+    "tacan_bridge": {
+      "action_id": "nav.tacan_bridge",
+      "route": [5, 5],
+      "type": "sub_wheel",
+      "slots": {
+        "mode": { "action_id": "nav.tacan_set_mode", "route": [1], "type": "slot_selection" },
+        "channel": { "action_id": "nav.tacan_tune_channel", "route": [2], "type": "sequence_handler", "handler": "tacan_bounded_entry" },
+        "ground_station": { "action_id": "nav.tacan_tune_ground", "route": [3], "type": "dynamic_list" },
+        "tactical_unit": { "action_id": "nav.tacan_tune_tactical", "route": [4], "type": "dynamic_list" }
+      }
+    },
+    "nav_grid": {
+      "action_id": "nav.nav_grid",
+      "route": [5, 6],
+      "type": "sub_wheel",
+      "slots": {
+        "toggle": { "action_id": "nav.grid_toggle", "route": [1], "type": "leaf" },
+        "manual_ref": { "action_id": "nav.grid_set_manual_ref", "route": [2], "type": "sequence_handler", "handler": "coordinate_entry_18step" },
+        "map_ref": { "route": [3], "type": "dynamic_list" },
+        "relative_heading": { "action_id": "nav.grid_set_relative_heading", "route": [4], "type": "slot_selection" },
+        "absolute_heading": { "action_id": "nav.grid_set_absolute_heading", "route": [5], "type": "slot_selection" },
+        "coverage": { "action_id": "nav.grid_set_coverage", "route": [6], "type": "slot_selection" },
+        "sectors": { "action_id": "nav.grid_set_sectors", "route": [7], "type": "slot_selection" },
+        "center_aircraft": { "action_id": "nav.grid_recenter", "route": [8], "type": "leaf" }
+      }
+    }
+  }
+}
+
+==============================
+FILE_PATH: .\core\config\wheel_mappings\radios.json
+==============================
+
+{
+  "domain": "radios",
+  "branches": {
+    "arc182": {
+      "use_guard": {
+        "action_id": "radio.arc182.use_guard",
+        "route": [4, 1, 1],
+        "type": "leaf"
+      },
+      "use_manual": {
+        "action_id": "radio.arc182.use_manual",
+        "route": [4, 1, 2],
+        "type": "leaf"
+      },
+      "use_channel": {
+        "action_id": "radio.arc182.use_channel",
+        "route": [4, 1, 3],
+        "type": "leaf"
+      },
+      "tune_manual": {
+        "action_id": "radio.arc182.tune_manual",
+        "route": [4, 1, 4],
+        "type": "sequence_handler",
+        "handler": "frequency_digit_wheel",
+        "sub_wheels": {
+          "hundreds": { "1": 1, "2": 2, "3": 3, "0": 8 },
+          "tens": "shared:standard_base10_digit",
+          "ones": "shared:standard_base10_digit",
+          "first_decimal": "shared:standard_base10_digit",
+          "last_two_decimals": { "00": 1, "25": 2, "50": 3, "75": 4 }
+        }
+      },
+      "select_channel": {
+        "action_id": "radio.arc182.select_channel",
+        "route": [4, 1, 5],
+        "type": "slot_selection"
+      },
+      "prev_channel": {
+        "action_id": "radio.arc182.prev_channel",
+        "route": [4, 1, 5, 1],
+        "type": "leaf"
+      },
+      "next_channel": {
+        "action_id": "radio.arc182.next_channel",
+        "route": [4, 1, 5, 2],
+        "type": "leaf"
+      },
+      "set_mode": {
+        "action_id": "radio.arc182.set_mode",
+        "route": [4, 1, 6],
+        "type": "sub_wheel",
+        "slots": {
+          "OFF": 1,
+          "TR": 2,
+          "TR_GUARD": 3,
+          "DF": 4,
+          "TEST": 5,
+          "MOD_FM": 6
+        }
+      },
+      "tune_atc": {
+        "action_id": "radio.arc182.tune_atc",
+        "route": [4, 1, 7],
+        "type": "dynamic_list"
+      },
+      "tune_tac": {
+        "action_id": "radio.arc182.tune_tac",
+        "route": [4, 1, 8],
+        "type": "dynamic_list"
+      }
+    },
+    "arc159": {
+      "tune_manual": {
+        "action_id": "radio.arc159.tune_manual",
+        "route": [4, 2, 4],
+        "type": "sequence_handler",
+        "handler": "frequency_digit_wheel",
+        "sub_wheels": {
+          "hundreds": { "2": 1, "3": 2 },
+          "tens": "shared:standard_base10_digit",
+          "ones": "shared:standard_base10_digit",
+          "first_decimal": "shared:standard_base10_digit",
+          "last_two_decimals": { "00": 1, "25": 2, "50": 3, "75": 4 }
+        }
+      },
+      "select_preset": {
+        "action_id": "radio.arc159.select_preset",
+        "route": [4, 2, 1],
+        "type": "slot_selection"
+      }
+    },
+    "datalink": {
+      "route": [7],
+      "type": "state_dependent_wheel",
+      "state_key": "datalink_mode",
+      "states": {
+        "tactical": {
+          "slots": {
+            "set_mode": {
+              "action_id": "radio.datalink.set_mode",
+              "route": [7, 1],
+              "type": "sub_wheel",
+              "slots": {
+                "tactical": { "action_id": "radio.datalink.mode_tactical", "route": [1], "type": "leaf" },
+                "fighter": { "action_id": "radio.datalink.mode_fighter", "route": [2], "type": "leaf" },
+                "off": { "action_id": "radio.datalink.mode_off", "route": [3], "type": "leaf" }
+              }
+            },
+            "set_frequency_preset": {
+              "action_id": "radio.datalink.select_frequency_preset",
+              "route": [7, 2],
+              "type": "paged_wheel",
+              "pages": 2,
+              "slots_per_page": 8
+            },
+            "set_host": {
+              "action_id": "radio.datalink.set_host",
+              "route": [7, 3],
+              "type": "dynamic_list"
+            }
+          }
+        },
+        "default": {
+          "slots": {
+            "set_mode": {
+              "action_id": "radio.datalink.set_mode",
+              "route": [7, 1],
+              "type": "sub_wheel",
+              "slots": {
+                "tactical": { "action_id": "radio.datalink.mode_tactical", "route": [1], "type": "leaf" },
+                "fighter": { "action_id": "radio.datalink.mode_fighter", "route": [2], "type": "leaf" },
+                "off": { "action_id": "radio.datalink.mode_off", "route": [3], "type": "leaf" }
+              }
+            },
+            "set_frequency_preset": {
+              "action_id": "radio.datalink.select_frequency_preset",
+              "route": [7, 2],
+              "type": "paged_wheel",
+              "pages": 2,
+              "slots_per_page": 8
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+==============================
+FILE_PATH: .\core\engine\config_loader.py
+==============================
+
+import json
+from pathlib import Path
+
+def load_master_config(config_dir: str = "config"):
+    base_path = Path(config_dir)
+    
+    # 1. Load shared wheels
+    with open(base_path / "shared_wheels.json", "r") as f:
+        shared_wheels = json.load(f)["shared_sub_wheels"]
+        
+    # 2. Merge all master_actions domain files
+    actions = {}
+    for file in (base_path / "master_actions").glob("*.json"):
+        with open(file, "r") as f:
+            data = json.load(f)
+            actions.update(data["actions"])
+            
+    # 3. Merge all wheel_mappings domain files
+    bindings = []
+    for file in (base_path / "wheel_mappings").glob("*.json"):
+        with open(file, "r") as f:
+            data = json.load(f)
+            bindings.extend(data["bindings"])
+            
+    return actions, bindings, shared_wheels

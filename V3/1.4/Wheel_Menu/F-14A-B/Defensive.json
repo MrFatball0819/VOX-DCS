@@ -1,0 +1,269 @@
+{
+  "version": "1.0.0",
+  "domain": "defensive",
+  "menu": "defensive_root",
+  "slots": {
+    "4": {
+      "action_id": "defensive.cms_rwr",
+      "route": [4],
+      "type": "sub_wheel",
+      "ui_label": "CMS & RWR",
+      "slots": {
+        "1": {
+          "action_id": "defensive.cms_mode",
+          "route": [4, 1],
+          "type": "sub_wheel",
+          "ui_label": "CMS Mode",
+          "slots": {
+            "1": {
+              "action_id": "defensive.cms_mode.auto_c_man_f",
+              "route": [4, 1, 1],
+              "type": "leaf",
+              "ui_label": "Auto (C), Man (F)"
+            },
+            "2": {
+              "action_id": "defensive.cms_mode.man_c_f",
+              "route": [4, 1, 2],
+              "type": "leaf",
+              "ui_label": "MAN (C,F) (Default)",
+              "intent_synonyms": ["manual chaff and flare mode"]
+            },
+            "3": {
+              "action_id": "defensive.cms_mode.off",
+              "route": [4, 1, 3],
+              "type": "leaf",
+              "ui_label": "Off"
+            }
+          }
+        },
+        "2": {
+          "action_id": "defensive.flare_mode",
+          "route": [4, 2],
+          "type": "sub_wheel",
+          "ui_label": "Flare Mode",
+          "slots": {
+            "1": {
+              "action_id": "defensive.flare_mode.pilot",
+              "route": [4, 2, 1],
+              "type": "leaf",
+              "ui_label": "Flare Pilot"
+            },
+            "2": {
+              "action_id": "defensive.flare_mode.normal",
+              "route": [4, 2, 2],
+              "type": "leaf",
+              "ui_label": "Flare Normal"
+            },
+            "3": {
+              "action_id": "defensive.flare_mode.multi",
+              "route": [4, 2, 3],
+              "type": "leaf",
+              "ui_label": "Flare Multi"
+            }
+          }
+        },
+        "3": {
+          "action_id": "defensive.chaff_program",
+          "route": [4, 3],
+          "type": "sub_wheel",
+          "ui_label": "Set Chaff Program",
+          "slots": {
+            "1": {
+              "action_id": "defensive.chaff_program.1",
+              "route": [4, 3, 1],
+              "type": "leaf",
+              "ui_label": "B - Rand * Rand, S - 1 * 2 sec"
+            },
+            "2": {
+              "action_id": "defensive.chaff_program.2",
+              "route": [4, 3, 2],
+              "type": "leaf",
+              "ui_label": "B - Rand * Rand, S - 4 * 6 sec"
+            },
+            "3": {
+              "action_id": "defensive.chaff_program.3",
+              "route": [4, 3, 3],
+              "type": "leaf",
+              "ui_label": "B - Rand * Rand, S - 8 * 6 sec"
+            },
+            "4": {
+              "action_id": "defensive.chaff_program.4",
+              "route": [4, 3, 4],
+              "type": "leaf",
+              "ui_label": "B - 2 * 0.12 sec, S - 4 * 4 sec"
+            },
+            "5": {
+              "action_id": "defensive.chaff_program.5",
+              "route": [4, 3, 5],
+              "type": "leaf",
+              "ui_label": "B - 2 * 0.12 sec, S - 8 * 4 sec"
+            },
+            "6": {
+              "action_id": "defensive.chaff_program.6",
+              "route": [4, 3, 6],
+              "type": "leaf",
+              "ui_label": "B - 4 * 0.12 sec, S - 4 * 4 sec"
+            },
+            "7": {
+              "action_id": "defensive.chaff_program.7",
+              "route": [4, 3, 7],
+              "type": "leaf",
+              "ui_label": "B - 4 * 0.12 sec, S - 8 * 4 sec"
+            },
+            "8": {
+              "action_id": "defensive.chaff_program.8",
+              "route": [4, 3, 8],
+              "type": "leaf",
+              "ui_label": "B - Rand * 1 sec, S - 8 * 2 sec"
+            }
+          }
+        },
+        "4": {
+          "action_id": "defensive.flare_program",
+          "route": [4, 4],
+          "type": "sub_wheel",
+          "ui_label": "Set Flare Program",
+          "slots": {
+            "1": {
+              "action_id": "defensive.flare_program.1",
+              "route": [4, 4, 1],
+              "type": "leaf",
+              "ui_label": "S - 2 * 2 sec"
+            },
+            "2": {
+              "action_id": "defensive.flare_program.2",
+              "route": [4, 4, 2],
+              "type": "leaf",
+              "ui_label": "S - 4 * 2 sec"
+            },
+            "3": {
+              "action_id": "defensive.flare_program.3",
+              "route": [4, 4, 3],
+              "type": "leaf",
+              "ui_label": "S - 10 * 2 sec"
+            },
+            "4": {
+              "action_id": "defensive.flare_program.4",
+              "route": [4, 4, 4],
+              "type": "leaf",
+              "ui_label": "S - 4 * 6 sec"
+            },
+            "5": {
+              "action_id": "defensive.flare_program.5",
+              "route": [4, 4, 5],
+              "type": "leaf",
+              "ui_label": "S - 8 * 6 sec"
+            },
+            "6": {
+              "action_id": "defensive.flare_program.6",
+              "route": [4, 4, 6],
+              "type": "leaf",
+              "ui_label": "S - 10 * 6 sec"
+            },
+            "7": {
+              "action_id": "defensive.flare_program.7",
+              "route": [4, 4, 7],
+              "type": "leaf",
+              "ui_label": "S - 6 * 10 sec"
+            },
+            "8": {
+              "action_id": "defensive.flare_program.8",
+              "route": [4, 4, 8],
+              "type": "leaf",
+              "ui_label": "S - 10 * 10 sec"
+            }
+          }
+        },
+        "5": {
+          "action_id": "defensive.cms_control_order",
+          "route": [4, 5],
+          "type": "sub_wheel",
+          "ui_label": "CMS Control Order",
+          "slots": {
+            "1": {
+              "action_id": "defensive.cms_control_order.chaff_program",
+              "route": [4, 5, 1],
+              "type": "leaf",
+              "ui_label": "Chaff - Program"
+            },
+            "2": {
+              "action_id": "defensive.cms_control_order.chaff_single",
+              "route": [4, 5, 2],
+              "type": "leaf",
+              "ui_label": "Chaff - Single"
+            },
+            "3": {
+              "action_id": "defensive.cms_control_order.chaff_tight",
+              "route": [4, 5, 3],
+              "type": "leaf",
+              "ui_label": "Chaff - Tight"
+            },
+            "4": {
+              "action_id": "defensive.cms_control_order.flare_program",
+              "route": [4, 5, 4],
+              "type": "leaf",
+              "ui_label": "Flare - Program"
+            },
+            "5": {
+              "action_id": "defensive.cms_control_order.flare_single",
+              "route": [4, 5, 5],
+              "type": "leaf",
+              "ui_label": "Flare - Single"
+            },
+            "6": {
+              "action_id": "defensive.cms_control_order.flare_tight",
+              "route": [4, 5, 6],
+              "type": "leaf",
+              "ui_label": "Flare - Tight"
+            }
+          }
+        },
+        "6": {
+          "action_id": "defensive.rwr_display_type",
+          "route": [4, 6],
+          "type": "sub_wheel",
+          "ui_label": "RWR Display Type",
+          "slots": {
+            "1": {
+              "action_id": "defensive.rwr_display_type.normal",
+              "route": [4, 6, 1],
+              "type": "leaf",
+              "ui_label": "Normal"
+            },
+            "2": {
+              "action_id": "defensive.rwr_display_type.airborne_interceptor",
+              "route": [4, 6, 2],
+              "type": "leaf",
+              "ui_label": "Airborne Interceptor",
+              "intent_synonyms": ["airbone interceptor"]
+            },
+            "3": {
+              "action_id": "defensive.rwr_display_type.aaa",
+              "route": [4, 6, 3],
+              "type": "leaf",
+              "ui_label": "AAA"
+            },
+            "4": {
+              "action_id": "defensive.rwr_display_type.unknown",
+              "route": [4, 6, 4],
+              "type": "leaf",
+              "ui_label": "Unknown"
+            },
+            "5": {
+              "action_id": "defensive.rwr_display_type.friendly",
+              "route": [4, 6, 5],
+              "type": "leaf",
+              "ui_label": "Friendly"
+            }
+          }
+        },
+        "7": {
+          "action_id": "defensive.set_jammer_xmit",
+          "route": [4, 7],
+          "type": "leaf",
+          "ui_label": "Set Jammer XMIT"
+        }
+      }
+    }
+  }
+}

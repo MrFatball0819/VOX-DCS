@@ -1,0 +1,140 @@
+{
+  "category": "radios",
+  "version": "1.0.0",
+  "actions": {
+    "radio.arc182.use_guard": {
+      "mapping_path": "radios.branches.arc182.use_guard",
+      "display_name": "AN/ARC-182 Use Guard",
+      "handler": "direct_command"
+    },
+    "radio.arc182.use_manual": {
+      "mapping_path": "radios.branches.arc182.use_manual",
+      "display_name": "AN/ARC-182 Use Manual Frequency",
+      "handler": "direct_command"
+    },
+    "radio.arc182.use_channel": {
+      "mapping_path": "radios.branches.arc182.use_channel",
+      "display_name": "AN/ARC-182 Use Preset Channel",
+      "handler": "direct_command"
+    },
+    "radio.arc182.tune_manual": {
+      "mapping_path": "radios.branches.arc182.tune_manual",
+      "display_name": "AN/ARC-182 Manual Tune",
+      "handler": "frequency_digit_wheel",
+      "params": {
+        "type": "mhz",
+        "min": 30.0,
+        "max": 399.975,
+        "steps": [
+          { "name": "hundreds", "input_type": "direct_lookup" },
+          { "name": "tens", "input_type": "paginated_digit" },
+          { "name": "ones", "input_type": "paginated_digit" },
+          { "name": "first_decimal", "input_type": "paginated_digit" },
+          { "name": "last_two_decimals", "input_type": "direct_lookup" }
+        ]
+      }
+    },
+    "radio.arc182.select_channel": {
+      "mapping_path": "radios.branches.arc182.select_channel",
+      "display_name": "AN/ARC-182 Select Channel Preset",
+      "handler": "channel_bucket_select",
+      "params": { "type": "channel", "min": 1, "max": 30 }
+    },
+    "radio.arc182.set_mode": {
+      "mapping_path": "radios.branches.arc182.set_mode",
+      "display_name": "AN/ARC-182 Set Radio Mode",
+      "handler": "enum_selection",
+      "params": {
+        "steps": [
+          { "name": "mode", "input_type": "direct_lookup" }
+        ]
+      }
+    },
+    "radio.arc182.tune_atc": {
+      "mapping_path": "radios.branches.arc182.tune_atc",
+      "display_name": "AN/ARC-182 Tune ATC (Dynamic Terminal)",
+      "handler": "dynamic_terminal",
+      "params": { "requires_manual_completion": true }
+    },
+    "radio.arc182.tune_tac": {
+      "mapping_path": "radios.branches.arc182.tune_tac",
+      "display_name": "AN/ARC-182 Tune Tactical (Dynamic Terminal)",
+      "handler": "dynamic_terminal",
+      "params": { "requires_manual_completion": true }
+    },
+    "radio.arc182.next_channel": {
+      "mapping_path": "radios.branches.arc182.next_channel",
+      "display_name": "AN/ARC-182 Next Channel",
+      "handler": "direct_command"
+    },
+    "radio.arc182.prev_channel": {
+      "mapping_path": "radios.branches.arc182.prev_channel",
+      "display_name": "AN/ARC-182 Previous Channel",
+      "handler": "direct_command"
+    },
+    "radio.arc159.tune_manual": {
+      "mapping_path": "radios.branches.arc159.tune_manual",
+      "display_name": "AN/ARC-159 UHF Manual Tune",
+      "handler": "frequency_digit_wheel",
+      "params": {
+        "type": "mhz",
+        "min": 225.0,
+        "max": 399.975,
+        "steps": [
+          { "name": "hundreds", "input_type": "direct_lookup" },
+          { "name": "tens", "input_type": "paginated_digit" },
+          { "name": "ones", "input_type": "paginated_digit" },
+          { "name": "first_decimal", "input_type": "paginated_digit" },
+          { "name": "last_two_decimals", "input_type": "direct_lookup" }
+        ]
+      }
+    },
+    "radio.arc159.select_preset": {
+      "mapping_path": "radios.branches.arc159.select_preset",
+      "display_name": "AN/ARC-159 Select Preset Channel",
+      "handler": "channel_bucket_select",
+      "params": { "type": "channel", "min": 1, "max": 20 }
+    },
+    "radio.datalink.set_mode": {
+      "mapping_path": "radios.branches.datalink.set_mode",
+      "display_name": "Data Link Set Mode",
+      "handler": "enum_selection",
+      "params": {
+        "enum": ["TACTICAL", "FIGHTER", "OFF"]
+      }
+    },
+    "radio.datalink.mode_tactical": {
+      "mapping_path": "radios.branches.datalink.set_mode.slots.tactical",
+      "display_name": "Data Link Select Tactical Mode",
+      "handler": "direct_command"
+    },
+    "radio.datalink.mode_fighter": {
+      "mapping_path": "radios.branches.datalink.set_mode.slots.fighter",
+      "display_name": "Data Link Select Fighter-to-Fighter Mode",
+      "handler": "direct_command"
+    },
+    "radio.datalink.mode_off": {
+      "mapping_path": "radios.branches.datalink.set_mode.slots.off",
+      "display_name": "Data Link Select Off",
+      "handler": "direct_command"
+    },
+    "radio.datalink.select_frequency_preset": {
+      "mapping_path": "radios.branches.datalink.set_frequency_preset",
+      "display_name": "Data Link Select Frequency Preset Bucket",
+      "handler": "slot_selection",
+      "params": {
+        "type": "frequency_bucket",
+        "slots_per_page": 8,
+        "pages": 2
+      }
+    },
+    "radio.datalink.set_host": {
+      "mapping_path": "radios.branches.datalink.set_host",
+      "display_name": "Data Link Select Host Unit",
+      "handler": "dynamic_list",
+      "params": {
+        "target_filter": ["CARRIER", "CRUISER", "AWACS", "NTDS"]
+      }
+    }
+  }
+}

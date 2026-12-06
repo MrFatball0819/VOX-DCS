@@ -1,0 +1,172 @@
+{
+  "version": "1.0.0",
+  "domain": "radio",
+  "menu": "radio_root",
+  "slots": {
+    "1": {
+      "action_id": "radio.arc_182",
+      "route": [1],
+      "type": "sub_wheel",
+      "ui_label": "AN/ARC-182",
+      "slots": {
+        "1": {
+          "action_id": "radio.arc_182.use_guard",
+          "route": [1, 1],
+          "type": "leaf",
+          "ui_label": "Use Guard"
+        },
+        "2": {
+          "action_id": "radio.arc_182.use_manual",
+          "route": [1, 2],
+          "type": "leaf",
+          "ui_label": "Use Manual"
+        },
+        "3": {
+          "action_id": "radio.arc_182.use_channel",
+          "route": [1, 3],
+          "type": "leaf",
+          "ui_label": "Use Channel"
+        },
+        "4": {
+          "action_id": "radio.arc_182.tune_manual",
+          "route": [1, 4],
+          "type": "sequence_input_wheel",
+          "ui_label": "Tune Manual",
+          "handler": "frequency_digit_wheel",
+          "frequency_range_mhz": [30.0, 399.975],
+          "sub_wheels": {
+            "hundreds": { "1": 1, "2": 2, "3": 3, "0": 8 },
+            "digit": {
+              "page_1": {
+                "1": 1,
+                "2": 2,
+                "3": 3,
+                "4": 4,
+                "5": 5,
+                "6": 6,
+                "7": 7
+              },
+              "next_page_key": 8,
+              "page_2": { "8": 8, "9": 7, "0": 6 }
+            },
+            "last_two_decimals": {
+              "00": 1,
+              "25": 2,
+              "50": 3,
+              "75": 4
+            }
+          }
+        },
+        "5": {
+          "action_id": "radio.arc_182.select_channel",
+          "route": [1, 5],
+          "type": "dynamic_list",
+          "ui_label": "Select Channel"
+        },
+        "6": {
+          "action_id": "radio.arc_182.select_mode",
+          "route": [1, 6],
+          "type": "sub_wheel",
+          "ui_label": "Select Mode",
+          "slots": {
+            "1": {
+              "action_id": "radio.arc_182.select_mode.mode_off",
+              "route": [1, 6, 1],
+              "type": "leaf",
+              "ui_label": "Mode Off"
+            },
+            "2": {
+              "action_id": "radio.arc_182.select_mode.mode_tr",
+              "route": [1, 6, 2],
+              "type": "leaf",
+              "ui_label": "Mode TR"
+            },
+            "3": {
+              "action_id": "radio.arc_182.select_mode.mode_tr_g",
+              "route": [1, 6, 3],
+              "type": "leaf",
+              "ui_label": "Mode TR/G"
+            },
+            "4": {
+              "action_id": "radio.arc_182.select_mode.mode_df",
+              "route": [1, 6, 4],
+              "type": "leaf",
+              "ui_label": "Mode DF"
+            },
+            "5": {
+              "action_id": "radio.arc_182.select_mode.mode_test",
+              "route": [1, 6, 5],
+              "type": "leaf",
+              "ui_label": "Mode TEST"
+            },
+            "6": {
+              "action_id": "radio.arc_182.select_mode.modulation",
+              "route": [1, 6, 6],
+              "type": "leaf",
+              "behavior": "toggle",
+              "ui_label": "Modulation"
+            }
+          }
+        },
+        "7": {
+          "action_id": "radio.arc_182.tune_atc",
+          "route": [1, 7],
+          "type": "dynamic_list",
+          "ui_label": "Tune ATC"
+        },
+        "8": {
+          "action_id": "radio.arc_182.tune_tac",
+          "route": [1, 8],
+          "type": "dynamic_list",
+          "ui_label": "Tune TAC"
+        }
+      }
+    },
+    "7": {
+      "action_id": "radio.datalink",
+      "route": [7],
+      "type": "sub_wheel",
+      "ui_label": "Data Link",
+      "slots": {
+        "1": {
+          "action_id": "radio.datalink.set_mode",
+          "route": [7, 1],
+          "type": "sub_wheel",
+          "ui_label": "Set Mode",
+          "slots": {
+            "1": {
+              "action_id": "radio.datalink.mode_tactical",
+              "route": [7, 1, 1],
+              "type": "leaf",
+              "ui_label": "Tactical Datalink System"
+            },
+            "2": {
+              "action_id": "radio.datalink.mode_fighter",
+              "route": [7, 1, 2],
+              "type": "leaf",
+              "ui_label": "Fighter-to-Fighter"
+            },
+            "3": {
+              "action_id": "radio.datalink.mode_off",
+              "route": [7, 1, 3],
+              "type": "leaf",
+              "ui_label": "Off"
+            }
+          }
+        },
+        "2": {
+          "action_id": "radio.datalink.set_frequency_preset",
+          "route": [7, 2],
+          "type": "dynamic_list",
+          "ui_label": "Set Frequency Preset"
+        },
+        "3": {
+          "action_id": "radio.datalink.set_host",
+          "route": [7, 3],
+          "type": "dynamic_list",
+          "ui_label": "Set Host"
+        }
+      }
+    }
+  }
+}

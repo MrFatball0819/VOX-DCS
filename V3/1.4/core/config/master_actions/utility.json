@@ -1,0 +1,128 @@
+{
+  "category": "utility",
+  "version": "1.1.0",
+  "actions": {
+    "utility.navigation.select_steerpoint": {
+      "mapping_path": "utility.branches.navigation.select_steerpoint",
+      "description": "Select active steerpoint slot (1-8)",
+      "handler": "slot_selection",
+      "params": { "type": "slot_index", "min": 1, "max": 8 }
+    },
+    "utility.navigation.restore_steerpoints": {
+      "mapping_path": "utility.branches.navigation.restore_steerpoints",
+      "description": "Restores mission default steerpoint coordinates",
+      "handler": "direct_command"
+    },
+    "utility.navigation.manual_coordinate_entry": {
+      "mapping_path": "utility.branches.navigation.manual_steerpoint_entry",
+      "description": "Stream 18-keystroke lat/long coordinate payload",
+      "handler": "coordinate_18step",
+      "params": { "fields": ["latitude", "longitude"] }
+    },
+    "utility.navigation.steerpoint_from_map": {
+      "mapping_path": "utility.branches.navigation.steerpoint_from_map",
+      "description": "Triggers interactive F10 map picker for steerpoint selection",
+      "handler": "interactive_map"
+    },
+    "utility.navigation.tacan_set_mode": {
+      "mapping_path": "utility.branches.navigation.tacan_bridge.slots.mode",
+      "description": "Set TACAN mode (OFF, REC, T/R, A/A, BCN)",
+      "handler": "enum_selection",
+      "params": { "enum": ["OFF", "REC", "TR", "AA", "BCN"] }
+    },
+    "utility.navigation.tacan_tune_channel": {
+      "mapping_path": "utility.branches.navigation.tacan_bridge.slots.channel",
+      "description": "Tune TACAN channel using bounded mask logic",
+      "handler": "tacan_bounded",
+      "params": { "channel_range": [1, 126], "band": ["X", "Y"] }
+    },
+    "utility.navigation.tacan_tune_ground": {
+      "mapping_path": "utility.branches.navigation.tacan_bridge.slots.ground_station",
+      "description": "Tune airfield/ground TACAN station from dynamic list",
+      "handler": "dynamic_list"
+    },
+    "utility.navigation.tacan_tune_tactical": {
+      "mapping_path": "utility.branches.navigation.tacan_bridge.slots.tactical_unit",
+      "description": "Tune carrier/tanker TACAN station from dynamic list",
+      "handler": "dynamic_list"
+    },
+    "utility.navigation.grid_toggle": {
+      "mapping_path": "utility.branches.navigation.nav_grid.slots.toggle",
+      "description": "Toggle TID Navgrid visibility",
+      "handler": "direct_command"
+    },
+    "utility.navigation.grid_set_manual_ref": {
+      "mapping_path": "utility.branches.navigation.nav_grid.slots.manual_ref",
+      "description": "Set Navgrid reference point via 18-keystroke coordinate entry",
+      "handler": "coordinate_18step",
+      "params": { "fields": ["latitude", "longitude"] }
+    },
+    "utility.navigation.grid_set_relative_heading": {
+      "mapping_path": "utility.branches.navigation.nav_grid.slots.relative_heading",
+      "description": "Set Navgrid orientation relative to aircraft nose",
+      "handler": "slot_selection"
+    },
+    "utility.navigation.grid_set_absolute_heading": {
+      "mapping_path": "utility.branches.navigation.nav_grid.slots.absolute_heading",
+      "description": "Set Navgrid orientation to absolute magnetic bearing",
+      "handler": "slot_selection"
+    },
+    "utility.navigation.grid_set_coverage": {
+      "mapping_path": "utility.branches.navigation.nav_grid.slots.coverage",
+      "description": "Set Navgrid angular coverage arc",
+      "handler": "slot_selection"
+    },
+    "utility.navigation.grid_set_sectors": {
+      "mapping_path": "utility.branches.navigation.nav_grid.slots.sectors",
+      "description": "Set Navgrid sector division count",
+      "handler": "slot_selection"
+    },
+    "utility.navigation.grid_recenter": {
+      "mapping_path": "utility.branches.navigation.nav_grid.slots.center_aircraft",
+      "description": "Recenter TID Navgrid origin to current aircraft position",
+      "handler": "direct_command"
+    },
+    "utility.crew_contract.toggle_active_state": {
+      "mapping_path": "utility.branches.crew_contract.toggle_active_state",
+      "description": "Crew Contract Toggle Active State",
+      "handler": "state_toggle",
+      "params": { "states": ["ACTIVE", "INACTIVE"], "default_state": "ACTIVE" }
+    },
+    "utility.crew_contract.toggle_talking": {
+      "mapping_path": "utility.branches.crew_contract.toggle_talking",
+      "description": "Crew Contract Toggle Talking State",
+      "handler": "state_toggle",
+      "params": { "states": ["TALKING", "NO_TALKING"], "default_state": "TALKING" }
+    },
+    "utility.crew_contract.toggle_ejection": {
+      "mapping_path": "utility.branches.crew_contract.toggle_ejection",
+      "description": "Crew Contract Toggle Ejection Mode",
+      "handler": "state_toggle",
+      "params": { "states": ["BOTH", "RIO_ONLY"], "default_state": "BOTH" }
+    },
+    "utility.crew_contract.toggle_landing_callouts": {
+      "mapping_path": "utility.branches.crew_contract.toggle_landing_callouts",
+      "description": "Crew Contract Toggle Landing Callouts",
+      "handler": "state_toggle",
+      "params": { "states": ["ENABLED", "DISABLED"], "default_state": "ENABLED" }
+    },
+    "utility.crew_contract.toggle_auto_expand": {
+      "mapping_path": "utility.branches.crew_contract.toggle_auto_expand",
+      "description": "Crew Contract Toggle Auto Expand",
+      "handler": "state_toggle",
+      "params": { "states": ["ENABLED", "DISABLED"], "default_state": "ENABLED" }
+    },
+    "utility.crew_contract.toggle_auto_vid": {
+      "mapping_path": "utility.branches.crew_contract.toggle_auto_vid",
+      "description": "Crew Contract Toggle Auto VID",
+      "handler": "state_toggle",
+      "params": { "states": ["ENABLED", "DISABLED"], "default_state": "ENABLED" }
+    },
+    "utility.crew_contract.toggle_no_reply": {
+      "mapping_path": "utility.branches.crew_contract.toggle_no_reply",
+      "description": "Crew Contract Toggle No-Reply Target Classification",
+      "handler": "state_toggle",
+      "params": { "states": ["BANDIT", "BOGEY"], "default_state": "BANDIT" }
+    }
+  }
+}

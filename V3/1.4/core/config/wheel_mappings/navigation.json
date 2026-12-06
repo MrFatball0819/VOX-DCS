@@ -1,0 +1,115 @@
+{
+  "domain": "utility",
+  "branches": {
+    "navigation_root": {
+      "action_id": "utility.navigation",
+      "route": [5],
+      "type": "sub_wheel",
+      "center_status": "NAVIGATION",
+      "slots": {
+        "1": {
+          "action_id": "utility.navigation.steerpoint_selection",
+          "route": [5, 1],
+          "type": "slot_selection",
+          "center_status": "SELECT STEERPOINT",
+          "slots": {
+            "1": {
+              "action_id": "utility.navigation.steerpoint_selection.wpt_1",
+              "route": [5, 1, 1],
+              "type": "leaf",
+              "ui_label": "WPT 1"
+            },
+            "2": {
+              "action_id": "utility.navigation.steerpoint_selection.wpt_2",
+              "route": [5, 1, 2],
+              "type": "leaf",
+              "ui_label": "WPT 2"
+            },
+            "3": {
+              "action_id": "utility.navigation.steerpoint_selection.wpt_3",
+              "route": [5, 1, 3],
+              "type": "leaf",
+              "ui_label": "WPT 3"
+            },
+            "4": {
+              "action_id": "utility.navigation.steerpoint_selection.fixed_point",
+              "route": [5, 1, 4],
+              "type": "leaf",
+              "ui_label": "FIXED POINT"
+            },
+            "5": {
+              "action_id": "utility.navigation.steerpoint_selection.initial_point",
+              "route": [5, 1, 5],
+              "type": "leaf",
+              "ui_label": "INITIAL POINT"
+            },
+            "6": {
+              "action_id": "utility.navigation.steerpoint_selection.surface_target",
+              "route": [5, 1, 6],
+              "type": "leaf",
+              "ui_label": "SURFACE TARGET"
+            },
+            "7": {
+              "action_id": "utility.navigation.steerpoint_selection.home_base",
+              "route": [5, 1, 7],
+              "type": "leaf",
+              "ui_label": "HOME BASE"
+            },
+            "8": {
+              "action_id": "utility.navigation.steerpoint_selection.more_steerpoints",
+              "route": [5, 1, 8],
+              "type": "sub_wheel",
+              "center_status": "SELECT STEER POINT",
+              "slots": {
+                "1": {
+                  "action_id": "utility.navigation.steerpoint_selection.more_steerpoints.defense_point",
+                  "route": [5, 1, 8, 1],
+                  "type": "leaf",
+                  "ui_label": "DEFENSE POINT"
+                },
+                "2": {
+                  "action_id": "utility.navigation.steerpoint_selection.more_steerpoints.hostile_area",
+                  "route": [5, 1, 8, 2],
+                  "type": "leaf",
+                  "ui_label": "HOSTILE AREA"
+                }
+              }
+            }
+          }
+        },
+        "2": {
+          "action_id": "utility.navigation.coordinate_entry",
+          "route": [5, 2],
+          "type": "sequence_input_wheel",
+          "center_status": "COORDINATE ENTRY",
+          "handler": "coordinate_entry_18step",
+          "architecture": {
+            "primary_1_7_wheel": {
+              "1": "Digit 1 / Hemisphere N or E / Confirm",
+              "2": "Digit 2 / Hemisphere S or W / Back",
+              "3": "Digit 3",
+              "4": "Digit 4",
+              "5": "Digit 5",
+              "6": "Digit 6",
+              "7": "Digit 7",
+              "8": "Trigger Sub-wheel (0-7, Confirm, Back)",
+              "cancel": "Abort Entry"
+            },
+            "submenu_8_wheel": {
+              "0": "Digit 0",
+              "1": "Digit 1",
+              "2": "Digit 2",
+              "3": "Digit 3",
+              "4": "Digit 4",
+              "5": "Digit 5",
+              "6": "Digit 6",
+              "7": "Digit 9",
+              "confirm": "Confirm Current Step",
+              "back": "Return to Primary Wheel"
+            }
+          }
+        }
+      }
+    }
+  }
+}
