@@ -6,8 +6,8 @@ config.json
 __pycache__/
 *.pyc
 
-# Test scripts
-test_*.py
+# Local test scripts at repository root; project tests belong in Git.
+/test_*.py
 
 # Logs
 *.log

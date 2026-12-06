@@ -1,0 +1,1232 @@
+import json
+import unittest
+from pathlib import Path
+from threading import RLock, local
+from unittest.mock import patch
+
+from jester_actions import DCSActionExecutor
+
+
+class RadioVoiceIntentTests(unittest.TestCase):
+    def setUp(self):
+        core_directory = Path(__file__).resolve().parent
+        self.executor = DCSActionExecutor.__new__(DCSActionExecutor)
+        self.executor._log = lambda _message: None
+        self.executor.voice_exceptions_path = core_directory / "voice_exceptions.json"
+        self.executor.menu_tree_dir = (
+            core_directory.parent / "Wheel_Menu" / "F-14A-B"
+        )
+        self.executor.radar_stt_active = False
+        self.executor.menu_states = dict(
+            DCSActionExecutor.INITIAL_MENU_STATES
+        )
+        self.executor.get_telemetry_summary_func = None
+        self.executor.on_unresolved = None
+        self.executor.ollama_cpu_only = True
+        self.executor.ollama_cpu_threads = 4
+        self.executor.enable_ollama_intent_fallback = True
+        self.executor.binding_lock = RLock()
+        self.executor.command_log_context = local()
+        self.executor._intent_word_weights_cache = None
+        self.executor.current_menu_route = None
+        self.executor._last_intent_resolution_score = 0.0
+        self.executor._last_intent_candidate_ids = []
+        self.executor.voice_vocabulary = self.executor._load_voice_vocabulary()
+        (
+            self.executor.menu_actions,
+            self.executor.menu_action_ids_by_label,
+        ) = self.executor._load_menu_actions()
+
+    def test_radio_commands_navigate_to_the_matching_menu_item(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        sent_keys = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+
+        commands = (
+            ("Jester, use guard radio", "radio.arc_182.use_guard", [1, 1]),
+            ("Jester, use manual radio", "radio.arc_182.use_manual", [1, 2]),
+            ("Jester, use channel radio", "radio.arc_182.use_channel", [1, 3]),
+            ("Jester, tune manual radio", "radio.arc_182.tune_manual", [1, 4]),
+            ("Jester, select channel radio", "radio.arc_182.select_channel", [1, 5]),
+            ("Jester, select mode radio", "radio.arc_182.select_mode", [1, 6]),
+            ("Jester, tune ATC radio", "radio.arc_182.tune_atc", [1, 7]),
+            ("Jester, tune TAC radio", "radio.arc_182.tune_tac", [1, 8]),
+        )
+
+        with patch("jester_actions.time.sleep"):
+            for transcript, action_id, route in commands:
+                with self.subTest(transcript=transcript):
+                    sent_keys.clear()
+                    self.executor.current_menu_route = None
+                    self.executor._execute_command_locked(transcript)
+
+                    action = self.executor.menu_actions[action_id]
+                    expected_route = (
+                        route
+                        if action["type"]
+                        in {"sub_wheel", "sequence_input_wheel", "dynamic_list"}
+                        else None
+                    )
+                    self.assertEqual(self.executor.current_menu_route, expected_route)
+                    self.assertEqual(
+                        sent_keys,
+                        ["CLOSE", "MENU", "MENU"]
+                        + [f"SLOT_{slot}" for slot in route],
+                    )
+
+    def test_wake_word_only_transcript_is_ignored_before_command_handling(self):
+        self.executor.wheel_mapping_supported = True
+        sent_keys = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+        logs = []
+        self.executor._log = logs.append
+
+        self.executor._execute_command_locked("Jester, please.")
+
+        self.assertEqual(sent_keys, [])
+        self.assertIn(
+            "[PARSER] Transcript contained no command words; ignored.",
+            logs,
+        )
+
+    def test_menu_interaction_timeout_resets_and_exits_menu(self):
+        created_timers = []
+
+        class FakeTimer:
+            def __init__(self, interval, callback, args=()):
+                self.interval = interval
+                self.callback = callback
+                self.args = args
+                self.cancelled = False
+                created_timers.append(self)
+
+            def start(self):
+                pass
+
+            def cancel(self):
+                self.cancelled = True
+
+        self.executor.binding_lock = RLock()
+        self.executor.current_menu_route = [1]
+        self.executor.pending_m3_code = "12"
+        self.executor.dcs_keys = {"close_menu": "CLOSE"}
+        sent_keys = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+
+        with patch("jester_actions.threading.Timer", FakeTimer):
+            self.executor._update_menu_interaction(None, recognized=True)
+            self.assertEqual(
+                created_timers[-1].interval,
+                DCSActionExecutor.MENU_INTERACTION_TIMEOUT_SECONDS,
+            )
+            first_timer = created_timers[-1]
+
+            self.executor._update_menu_interaction([1], recognized=False)
+            self.assertIs(self.executor._menu_interaction_timer, first_timer)
+
+            self.executor._update_menu_interaction([1], recognized=True)
+            self.assertTrue(first_timer.cancelled)
+            started_timer = created_timers[-1]
+
+            self.executor.set_voice_pipeline_active(True)
+            self.assertTrue(started_timer.cancelled)
+            self.assertIsNone(self.executor._menu_interaction_timer)
+
+            self.executor.set_voice_pipeline_active(False)
+            timeout_timer = created_timers[-1]
+            self.assertIs(self.executor._menu_interaction_timer, timeout_timer)
+
+            timeout_timer.callback(*timeout_timer.args)
+
+        self.assertEqual(sent_keys, ["CLOSE"])
+        self.assertIsNone(self.executor.current_menu_route)
+        self.assertEqual(self.executor.pending_m3_code, "")
+        self.assertFalse(self.executor.menu_interaction_active)
+
+    def test_tune_tac_without_radio_context_is_not_guessed(self):
+        action_id = self.executor._resolve_menu_action("Jester, tune TAC")
+
+        self.assertIsNone(action_id)
+        self.assertIn(
+            "radio.arc_182.tune_tac",
+            self.executor._last_intent_candidate_ids,
+        )
+        self.assertIn(
+            "navigation.tacan.tune_tac",
+            self.executor._last_intent_candidate_ids,
+        )
+
+    def test_numeric_match_does_not_establish_menu_intent(self):
+        for transcript in ("fresh 1", "press 1", "random phrase 2"):
+            with self.subTest(transcript=transcript):
+                self.assertIsNone(
+                    self.executor._resolve_menu_action(transcript)
+                )
+
+    def test_navigation_waypoint_phrase_does_not_match_unrelated_actions(self):
+        transcript = "navigate to waypoint 1"
+
+        self.assertIsNone(self.executor._resolve_menu_action(transcript))
+
+        candidate_ids = {
+            action_id
+            for action_id, _action
+            in self.executor._retrieve_local_intent_candidates(transcript)
+        }
+        self.assertIn("navigation.select_destination.wpt1", candidate_ids)
+        self.assertNotIn("radar.air_to_air", candidate_ids)
+        self.assertNotIn("radar.tid.expand", candidate_ids)
+
+    def test_numbered_destination_request_does_not_stop_at_parent_menu(self):
+        transcript = "jester navigation set destination waypoint 1"
+
+        self.assertIsNone(self.executor._resolve_menu_action(transcript))
+        candidate_ids = {
+            action_id
+            for action_id, _action
+            in self.executor._retrieve_local_intent_candidates(transcript)
+        }
+        self.assertIn("navigation.select_destination.wpt1", candidate_ids)
+        self.assertNotIn(
+            "navigation.select_destination_steerpoint",
+            candidate_ids,
+        )
+
+        self.assertEqual(
+            self.executor._resolve_menu_action(
+                "select destination steerpoint"
+            ),
+            "navigation.select_destination_steerpoint",
+        )
+
+    def test_navigation_destination_uses_the_utility_root_route(self):
+        expected_routes = {
+            "navigation.menu": [5],
+            "navigation.select_destination_steerpoint": [5, 1],
+            "navigation.select_destination.wpt1": [5, 1, 1],
+        }
+        for action_id, route in expected_routes.items():
+            with self.subTest(action_id=action_id):
+                self.assertEqual(
+                    self.executor.menu_actions[action_id]["route"],
+                    route,
+                )
+
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        sent_keys = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+
+        with patch("jester_actions.time.sleep"):
+            self.executor._navigate_to_menu_action(
+                "navigation.select_destination.wpt1"
+            )
+
+        self.assertEqual(
+            sent_keys,
+            ["CLOSE", "MENU", "MENU", "SLOT_5", "SLOT_1", "SLOT_1"],
+        )
+
+    def test_toggle_commands_match_both_state_labels(self):
+        commands = {
+            "collapse tid": "radar.tid.expand",
+            "expand tid": "radar.tid.expand",
+            "disable auto expand": "utility.crew_contract.auto_expand_toggle",
+            "enable auto expand": "utility.crew_contract.auto_expand_toggle",
+            "set single": "weapons.air_to_ground.pairs_toggle",
+            "set pairs": "weapons.air_to_ground.pairs_toggle",
+        }
+
+        for transcript, action_id in commands.items():
+            with self.subTest(transcript=transcript):
+                self.assertEqual(
+                    self.executor._resolve_menu_action(transcript),
+                    action_id,
+                )
+
+    def test_partial_tid_collapse_phrase_does_not_trigger_expand(self):
+        for transcript in ("or pid collapse", "collapse"):
+            with self.subTest(transcript=transcript):
+                self.assertIsNone(
+                    self.executor._resolve_menu_action(transcript)
+                )
+                self.assertNotIn(
+                    "radar.tid.expand",
+                    self.executor._last_intent_candidate_ids,
+                )
+
+    def test_textual_menu_context_can_resolve_a_numbered_input_option(self):
+        self.assertEqual(
+            self.executor._resolve_menu_action("manual enter WPT 1"),
+            "navigation.manual_enter.wpt1",
+        )
+
+    def test_low_confidence_garbled_transcript_does_not_open_tid_wcs_menu(self):
+        self.assertIsNone(
+            self.executor._resolve_menu_action(
+                "minutes near and su disclosure coil short baby"
+            )
+        )
+
+    def test_unrelated_test_transcript_does_not_select_radio_test_mode(self):
+        action_id = self.executor._resolve_menu_action("test the spot")
+
+        self.assertIsNone(action_id)
+        self.assertNotIn(
+            "radio.arc_182.select_mode.mode_test",
+            self.executor._last_intent_candidate_ids,
+        )
+
+    def test_explicit_radio_mode_test_command_is_preserved(self):
+        action_id = self.executor._resolve_menu_action("radio mode test")
+
+        self.assertEqual(
+            action_id,
+            "radio.arc_182.select_mode.mode_test",
+        )
+
+    def test_reordered_command_keywords_resolve_to_the_same_action(self):
+        commands = {
+            "fuel external drop tank jettison": (
+                "radar.wvr.jettison_drop_tanks"
+            ),
+            "radio use guard": "radio.arc_182.use_guard",
+        }
+
+        for transcript, action_id in commands.items():
+            with self.subTest(transcript=transcript):
+                self.assertEqual(
+                    self.executor._resolve_menu_action(transcript),
+                    action_id,
+                )
+
+    def test_target_aspect_nose_resolves_when_transcribed_as_notes(self):
+        self.assertEqual(
+            self.executor._resolve_menu_action(
+                "Jester radar target aspect notes"
+            ),
+            "radar.settings.target_aspect.nose",
+        )
+
+    def test_crew_contract_menu_contains_state_and_toggle_actions(self):
+        expected_actions = {
+            "utility.crew_contract.active_toggle": (
+                [8, 1],
+                "set inactive",
+                "enable jester",
+            ),
+            "utility.crew_contract.talking_toggle": (
+                [8, 2],
+                "set no talking",
+                "set talking",
+            ),
+            "utility.crew_contract.eject_mode_toggle": (
+                [8, 3],
+                "set eject both",
+                "set eject rio only",
+            ),
+            "utility.crew_contract.landing_callouts_toggle": (
+                [8, 4],
+                "disable landing callouts",
+                "enable landing callouts",
+            ),
+            "utility.crew_contract.auto_expand_toggle": (
+                [8, 5],
+                "enable auto expand",
+                "disable auto expand",
+            ),
+            "utility.crew_contract.auto_vid_toggle": (
+                [8, 6],
+                "disable auto vid",
+                "enable auto vid",
+            ),
+            "utility.crew_contract.no_reply_bandit_toggle": (
+                [8, 7],
+                "treat no reply as bandit",
+                "treat no reply as bogey",
+            ),
+        }
+
+        for action_id, (route, visible_intent, blocked_intent) in expected_actions.items():
+            with self.subTest(action_id=action_id):
+                action = self.executor.menu_actions[action_id]
+                self.assertEqual(action["route"], route)
+                self.assertIn(visible_intent, action["intent_synonyms"])
+                self.assertIn(
+                    action_id,
+                    {
+                        candidate_id
+                        for candidate_id, _candidate in
+                        self.executor._retrieve_local_intent_candidates(
+                            visible_intent
+                        )
+                    },
+                )
+                expected_blocked_action = (
+                    None
+                    if action_id == "utility.crew_contract.active_toggle"
+                    else action_id
+                )
+                self.assertEqual(
+                    self.executor._resolve_menu_action(blocked_intent),
+                    expected_blocked_action,
+                )
+
+        active_options = {
+            action_id
+            for action_id, action in self.executor.menu_actions.items()
+            if action["route"][:1] == [8] and len(action["route"]) == 2
+        }
+        self.assertEqual(active_options, set(expected_actions))
+        self.executor.menu_states["jester_active_status"] = "inactive"
+        (
+            self.executor.menu_actions,
+            self.executor.menu_action_ids_by_label,
+        ) = self.executor._load_menu_actions()
+        inactive_root_options = {
+            action_id
+            for action_id, action in self.executor.menu_actions.items()
+            if len(action["route"]) == 1
+        }
+        self.assertEqual(
+            inactive_root_options,
+            {"utility.crew_contract.enable"},
+        )
+        self.assertEqual(
+            set(self.executor.menu_actions),
+            {"utility.crew_contract.enable"},
+        )
+        self.assertEqual(
+            self.executor.menu_actions[
+                "utility.crew_contract.enable"
+            ]["label"],
+            "enable",
+        )
+        self.assertIn(
+            "utility.crew_contract.enable",
+            {
+                action_id
+                for action_id, _action in self.executor._retrieve_local_intent_candidates(
+                    "enable jester"
+                )
+            },
+        )
+
+    def test_crew_contract_transitions_refresh_state_driven_menu(self):
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        sent_keys = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+
+        self.assertEqual(
+            self.executor._resolve_menu_action("set talking"),
+            "utility.crew_contract.talking_toggle",
+        )
+        self.assertEqual(
+            self.executor._resolve_menu_action("set no talking"),
+            "utility.crew_contract.talking_toggle",
+        )
+
+        with patch("jester_actions.time.sleep"):
+            self.executor._navigate_to_menu_action(
+                "utility.crew_contract.talking_toggle"
+            )
+            self.assertEqual(
+                self.executor.menu_states["crew_contract_talking"],
+                "SET_TALKING",
+            )
+            self.assertEqual(
+                self.executor.menu_actions[
+                    "utility.crew_contract.talking_toggle"
+                ]["label"],
+                "set talking",
+            )
+            self.assertEqual(
+                self.executor._resolve_menu_action("set no talking"),
+                "utility.crew_contract.talking_toggle",
+            )
+            self.assertEqual(
+                self.executor._resolve_menu_action("set talking"),
+                "utility.crew_contract.talking_toggle",
+            )
+            self.assertIn(
+                "utility.crew_contract.talking_toggle",
+                {
+                    action_id
+                    for action_id, _action in
+                    self.executor._retrieve_local_intent_candidates(
+                        "set talking"
+                    )
+                },
+            )
+
+            self.executor._navigate_to_menu_action(
+                "utility.crew_contract.active_toggle"
+            )
+            self.assertEqual(
+                self.executor.menu_states["jester_active_status"],
+                "inactive",
+            )
+            inactive_root_options = {
+                action_id
+                for action_id, action in self.executor.menu_actions.items()
+                if len(action["route"]) == 1
+            }
+            self.assertEqual(
+                inactive_root_options,
+                {"utility.crew_contract.enable"},
+            )
+            self.assertEqual(
+                set(self.executor.menu_actions),
+                {"utility.crew_contract.enable"},
+            )
+            self.assertEqual(
+                self.executor.menu_actions[
+                    "utility.crew_contract.enable"
+                ]["label"],
+                "enable",
+            )
+
+            self.executor._navigate_to_menu_action(
+                "utility.crew_contract.enable"
+            )
+
+        self.assertEqual(
+            self.executor.menu_states["jester_active_status"],
+            "active",
+        )
+        self.assertIn(
+            "utility.crew_contract.talking_toggle",
+            self.executor.menu_actions,
+        )
+        self.assertEqual(
+            sent_keys,
+            [
+                "CLOSE",
+                "MENU",
+                "MENU",
+                "SLOT_8",
+                "SLOT_2",
+                "CLOSE",
+                "MENU",
+                "MENU",
+                "SLOT_8",
+                "SLOT_1",
+                "CLOSE",
+                "MENU",
+                "MENU",
+                "SLOT_1",
+            ],
+        )
+
+    def test_crew_contract_toggles_update_the_visible_option(self):
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        self.executor.send_dcs_key = lambda _key: True
+        cases = (
+            (
+                "utility.crew_contract.talking_toggle",
+                "set talking",
+            ),
+            (
+                "utility.crew_contract.eject_mode_toggle",
+                "set eject rio only",
+            ),
+            (
+                "utility.crew_contract.landing_callouts_toggle",
+                "enable landing callouts",
+            ),
+            (
+                "utility.crew_contract.auto_expand_toggle",
+                "disable auto expand",
+            ),
+            (
+                "utility.crew_contract.auto_vid_toggle",
+                "enable auto vid",
+            ),
+            (
+                "utility.crew_contract.no_reply_bandit_toggle",
+                "treat no reply as bogey",
+            ),
+        )
+
+        with patch("jester_actions.time.sleep"):
+            for action_id, next_label in cases:
+                with self.subTest(action_id=action_id):
+                    self.executor.menu_states = dict(
+                        DCSActionExecutor.INITIAL_MENU_STATES
+                    )
+                    (
+                        self.executor.menu_actions,
+                        self.executor.menu_action_ids_by_label,
+                    ) = self.executor._load_menu_actions()
+                    self.executor._navigate_to_menu_action(action_id)
+                    self.assertEqual(
+                        self.executor.menu_actions[action_id]["label"],
+                        next_label,
+                    )
+
+    def test_crew_contract_current_submenu_selection_advances_state(self):
+        self.executor.current_menu_route = [8]
+        self.executor.dcs_keys = {
+            "2": "SLOT_2",
+        }
+        sent_keys = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+
+        selected = self.executor._select_current_submenu_action(
+            "utility.crew_contract.talking_toggle",
+            "set no talking",
+        )
+
+        self.assertTrue(selected)
+        self.assertEqual(sent_keys, ["SLOT_2"])
+        self.assertEqual(
+            self.executor.menu_states["crew_contract_talking"],
+            "SET_TALKING",
+        )
+        self.assertEqual(
+            self.executor.menu_actions[
+                "utility.crew_contract.talking_toggle"
+            ]["label"],
+            "set talking",
+        )
+
+    def test_air_to_ground_weapons_menu_routes_and_slots(self):
+        expected = {
+            "weapons.root": [5],
+            "weapons.air_to_ground": [5, 1],
+            "weapons.air_to_ground.select_ordnance": [5, 1, 1],
+            "weapons.air_to_ground.bomb_delivery_mode.cmp_tgt": [5, 1, 2, 1],
+            "weapons.air_to_ground.bomb_delivery_mode.cmp_plt": [5, 1, 2, 2],
+            "weapons.air_to_ground.bomb_delivery_mode.cmp_ip": [5, 1, 2, 3],
+            "weapons.air_to_ground.bomb_delivery_mode.man": [5, 1, 2, 4],
+            "weapons.air_to_ground.pairs_toggle": [5, 1, 3],
+            "weapons.air_to_ground.mechanical_fuze": [5, 1, 4],
+            "weapons.air_to_ground.ripple_settings": [5, 1, 5],
+            "weapons.air_to_ground.ripple_quantity.step": [5, 1, 5, 1, 1],
+            "weapons.air_to_ground.ripple_quantity.28": [5, 1, 5, 1, 8],
+            "weapons.air_to_ground.jettison_selected": [5, 1, 5, 6],
+            "weapons.air_to_ground.select_stations.1b_8b": [5, 1, 5, 7, 1],
+            "weapons.air_to_ground.select_stations.4_5": [5, 1, 5, 7, 5],
+            "weapons.air_to_ground.utilities": [5, 1, 5, 8],
+        }
+
+        for action_id, route in expected.items():
+            with self.subTest(action_id=action_id):
+                self.assertEqual(
+                    self.executor.menu_actions[action_id]["route"],
+                    route,
+                )
+
+        self.assertEqual(
+            self.executor.menu_actions[
+                "weapons.air_to_ground.select_ordnance"
+            ]["type"],
+            "dynamic_list",
+        )
+        self.assertEqual(
+            self.executor.menu_actions[
+                "weapons.air_to_ground.mechanical_fuze"
+            ]["type"],
+            "dynamic_list",
+        )
+        self.assertEqual(
+            self.executor.menu_actions[
+                "weapons.air_to_ground.utilities"
+            ]["type"],
+            "dynamic_list",
+        )
+        self.assertEqual(
+            self.executor.menu_actions[
+                "weapons.air_to_ground.pairs_toggle"
+            ]["toggle_label"],
+            "set single",
+        )
+
+    def test_defensive_cms_rwr_menu_routes_and_slots(self):
+        expected = {
+            "defensive.cms_rwr": [4],
+            "defensive.cms_mode": [4, 1],
+            "defensive.cms_mode.auto_c_man_f": [4, 1, 1],
+            "defensive.cms_mode.man_c_f": [4, 1, 2],
+            "defensive.cms_mode.off": [4, 1, 3],
+            "defensive.flare_mode": [4, 2],
+            "defensive.flare_mode.pilot": [4, 2, 1],
+            "defensive.flare_mode.normal": [4, 2, 2],
+            "defensive.flare_mode.multi": [4, 2, 3],
+            "defensive.chaff_program": [4, 3],
+            "defensive.chaff_program.8": [4, 3, 8],
+            "defensive.flare_program": [4, 4],
+            "defensive.flare_program.8": [4, 4, 8],
+            "defensive.cms_control_order": [4, 5],
+            "defensive.cms_control_order.flare_tight": [4, 5, 6],
+            "defensive.rwr_display_type": [4, 6],
+            "defensive.rwr_display_type.airborne_interceptor": [4, 6, 2],
+            "defensive.rwr_display_type.friendly": [4, 6, 5],
+            "defensive.set_jammer_xmit": [4, 7],
+        }
+
+        for action_id, route in expected.items():
+            with self.subTest(action_id=action_id):
+                self.assertEqual(
+                    self.executor.menu_actions[action_id]["route"],
+                    route,
+                )
+
+        for action_id in (
+            "defensive.cms_mode",
+            "defensive.flare_mode",
+            "defensive.chaff_program",
+            "defensive.flare_program",
+            "defensive.cms_control_order",
+            "defensive.rwr_display_type",
+        ):
+            self.assertEqual(
+                self.executor.menu_actions[action_id]["type"],
+                "sub_wheel",
+            )
+        self.assertEqual(
+            self.executor.menu_actions["defensive.set_jammer_xmit"]["type"],
+            "leaf",
+        )
+
+    def test_set_tac_radio_is_resolved_by_local_intent_model(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        sent_keys = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+        response_body = json.dumps(
+            {
+                "message": {
+                    "content": json.dumps(
+                        {"action_id": "radio.arc_182.tune_tac"}
+                    )
+                }
+            }
+        ).encode("utf-8")
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                return response_body
+
+        with patch("jester_actions.time.sleep"), patch(
+            "jester_actions.urllib.request.urlopen",
+            return_value=FakeResponse(),
+        ) as urlopen:
+            self.executor.execute_command("Jester, set TAC radio")
+
+        request_payload = json.loads(urlopen.call_args.args[0].data)
+        user_context = json.loads(request_payload["messages"][1]["content"])
+        candidate_ids = {
+            action["action_id"]
+            for action in user_context["allowed_actions"]
+        }
+        self.assertIn("radio.arc_182.tune_tac", candidate_ids)
+        self.assertIn("navigation.tacan.tune_tac", candidate_ids)
+        self.assertLess(
+            len(candidate_ids),
+            len(self.executor.menu_actions),
+        )
+        allowed_by_id = {
+            action["action_id"]: action
+            for action in user_context["allowed_actions"]
+        }
+        self.assertIn(
+            "radio > an arc 182 > tune tac",
+            allowed_by_id["radio.arc_182.tune_tac"]["path"].lower(),
+        )
+        self.assertIn(
+            "navigation > navigation > tacan > tune tac",
+            allowed_by_id["navigation.tacan.tune_tac"]["path"].lower(),
+        )
+        self.assertTrue(
+            self.executor.last_command_diagnostics["intent_model_requested"]
+        )
+        self.assertEqual(
+            self.executor.last_command_diagnostics["selected_action_id"],
+            "radio.arc_182.tune_tac",
+        )
+        self.assertEqual(
+            self.executor.last_command_diagnostics["resolution_method"],
+            "local_intent_model",
+        )
+        self.assertEqual(
+            sent_keys,
+            ["CLOSE", "MENU", "MENU", "SLOT_1", "SLOT_8"],
+        )
+
+    def test_local_intent_model_retrieves_drop_tank_for_semantic_paraphrase(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        self.executor.send_dcs_key = lambda _key: True
+        response_body = json.dumps(
+            {
+                "message": {
+                    "content": json.dumps(
+                        {"action_id": None}
+                    )
+                }
+            }
+        ).encode("utf-8")
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                return response_body
+
+        with patch(
+            "jester_actions.urllib.request.urlopen",
+            return_value=FakeResponse(),
+        ) as urlopen:
+            self.executor.execute_command("Jester, drop the oil tank")
+
+        payload = json.loads(urlopen.call_args.args[0].data)
+        user_context = json.loads(payload["messages"][1]["content"])
+        allowed_ids = {
+            action["action_id"]
+            for action in user_context["allowed_actions"]
+        }
+        self.assertIn("radar.wvr.jettison_drop_tanks", allowed_ids)
+        self.assertNotIn("radar.wvr.jettison_drop_tanks.bvr_menu", allowed_ids)
+        self.assertLess(
+            len(allowed_ids),
+            len(self.executor.menu_actions),
+        )
+        allowed_by_id = {
+            action["action_id"]: action
+            for action in user_context["allowed_actions"]
+        }
+        self.assertIn(
+            "drop tank",
+            allowed_by_id["radar.wvr.jettison_drop_tanks"]["intent_synonyms"],
+        )
+        system_prompt = payload["messages"][0]["content"]
+        self.assertIn(
+            "matches a synonym for exactly one retrieved action",
+            system_prompt,
+        )
+        self.assertEqual(
+            set(payload["format"]["properties"]),
+            {"action_id"},
+        )
+        self.assertTrue(
+            self.executor.last_command_diagnostics["intent_model_requested"]
+        )
+
+    def test_unmatched_phrase_does_not_send_irrelevant_full_menu_to_llm(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        self.executor.send_dcs_key = lambda _key: True
+        with patch("jester_actions.urllib.request.urlopen") as urlopen:
+            self.executor.execute_command("unrelated phrase with no menu terms")
+
+        urlopen.assert_not_called()
+        self.assertFalse(
+            self.executor.last_command_diagnostics["intent_model_requested"]
+        )
+
+    def test_disabling_llm_fallback_keeps_strict_phrase_matching(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        sent_keys = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+        self.executor.update_llm_intent_fallback(False)
+
+        with patch("jester_actions.time.sleep"), patch(
+            "jester_actions.urllib.request.urlopen"
+        ) as urlopen:
+            self.executor.execute_command("Jester, tune TAC radio")
+
+        urlopen.assert_not_called()
+        self.assertEqual(
+            self.executor.last_command_diagnostics["selected_action_id"],
+            "radio.arc_182.tune_tac",
+        )
+        self.assertFalse(
+            self.executor.last_command_diagnostics["intent_model_requested"]
+        )
+        self.assertEqual(
+            sent_keys,
+            ["CLOSE", "MENU", "MENU", "SLOT_1", "SLOT_8"],
+        )
+
+    def test_disabling_llm_fallback_blocks_ambiguous_intent_request(self):
+        self.executor.update_llm_intent_fallback(False)
+
+        with patch("jester_actions.urllib.request.urlopen") as urlopen:
+            self.assertIsNone(
+                self.executor._resolve_menu_intent_with_llm(
+                    "Jester, set TAC radio"
+                )
+            )
+
+        urlopen.assert_not_called()
+
+    def test_jester_drop_tank_selects_canonical_jettison_action(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        sent_keys = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+        response_body = json.dumps(
+            {
+                "message": {
+                    "content": json.dumps(
+                        {"action_id": "radar.wvr.jettison_drop_tanks"}
+                    )
+                }
+            }
+        ).encode("utf-8")
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                return response_body
+
+        with patch("jester_actions.time.sleep"), patch(
+            "jester_actions.urllib.request.urlopen",
+            return_value=FakeResponse(),
+        ) as urlopen:
+            self.executor.execute_command("Jester Drop Tank")
+
+        payload = json.loads(urlopen.call_args.args[0].data)
+        user_context = json.loads(payload["messages"][1]["content"])
+        action = next(
+            action
+            for action in user_context["allowed_actions"]
+            if action["action_id"] == "radar.wvr.jettison_drop_tanks"
+        )
+        self.assertEqual(
+            action["intent_description"],
+            "Jettison (discard) the aircraft's external fuel drop tanks. "
+            "A request to drop a tank means discard the fuel tank, not deploy "
+            "or release a weapon.",
+        )
+        self.assertEqual(
+            self.executor.last_command_diagnostics["selected_action_id"],
+            "radar.wvr.jettison_drop_tanks",
+        )
+        self.assertEqual(
+            self.executor.last_command_diagnostics["resolution_method"],
+            "local_intent_model",
+        )
+        self.assertEqual(
+            sent_keys,
+            ["CLOSE", "MENU", "MENU", "SLOT_2", "SLOT_2", "SLOT_2"],
+        )
+
+    def test_bvr_within_visual_range_is_a_teleport_to_canonical_wvr_menu(self):
+        teleport = self.executor.menu_actions["radar.within_visual_range"]
+
+        self.assertEqual(teleport["route"], [2, 1, 6])
+        self.assertEqual(teleport["target_route"], [2, 2])
+        self.assertNotIn(
+            "radar.wvr.jettison_drop_tanks.bvr_menu",
+            self.executor.menu_actions,
+        )
+        self.assertNotIn(
+            "radar.wvr.hot_rws.bvr_menu",
+            self.executor.menu_actions,
+        )
+
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        sent_keys = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+
+        with patch("jester_actions.time.sleep"):
+            self.executor._navigate_to_menu_action("radar.within_visual_range")
+
+        self.assertEqual(
+            sent_keys,
+            ["CLOSE", "MENU", "MENU", "SLOT_2", "SLOT_1", "SLOT_6"],
+        )
+        self.assertEqual(self.executor.current_menu_route, [2, 2])
+
+    def test_ambiguous_tune_tac_is_left_unresolved_by_local_model(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        sent_keys = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+        response_body = json.dumps(
+            {
+                "message": {
+                    "content": json.dumps(
+                        {"action_id": None}
+                    )
+                }
+            }
+        ).encode("utf-8")
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                return response_body
+
+        with patch("jester_actions.time.sleep"), patch(
+            "jester_actions.urllib.request.urlopen",
+            return_value=FakeResponse(),
+        ) as urlopen:
+            self.executor.execute_command("Jester, tune TAC")
+
+        payload = json.loads(urlopen.call_args.args[0].data)
+        user_context = json.loads(payload["messages"][1]["content"])
+        allowed_ids = {
+            action["action_id"]
+            for action in user_context["allowed_actions"]
+        }
+        self.assertIn("radio.arc_182.tune_tac", allowed_ids)
+        self.assertIn("navigation.tacan.tune_tac", allowed_ids)
+        self.assertIsNone(
+            self.executor.last_command_diagnostics["selected_action_id"]
+        )
+        self.assertEqual(sent_keys, [])
+
+    def test_faster_whisper_jester_prefix_variants_are_corrected(self):
+        for transcript in (
+            "testa set data link host",
+            "test a set data link host",
+            "just a set data link host",
+        ):
+            with self.subTest(transcript=transcript):
+                self.assertEqual(
+                    self.executor._apply_voice_vocabulary(transcript),
+                    "jester set data link host",
+                )
+
+    def test_hot_lws_transcript_is_corrected_to_hot_rws(self):
+        self.assertEqual(
+            self.executor._apply_voice_vocabulary("Jester, hot LWS"),
+            "jester hot rws",
+        )
+
+    def test_ambiguous_t_t_transcript_does_not_select_tacan_mode(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        sent_keys = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+
+        response_body = json.dumps(
+            {
+                "message": {
+                    "content": json.dumps(
+                        {"action_id": None}
+                    )
+                }
+            }
+        ).encode("utf-8")
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                return response_body
+
+        with patch(
+            "jester_actions.urllib.request.urlopen",
+            return_value=FakeResponse(),
+        ):
+            self.executor._execute_command_locked("T-T")
+
+        self.assertEqual(sent_keys, [])
+        self.assertIsNone(self.executor.current_menu_route)
+
+    def test_tid_range_number_uses_exact_pilot_range_binding(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {"tid_range_50": "TID_RANGE_50"}
+        sent_keys = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+
+        for transcript in (
+            "TID range 50",
+            "TID range five zero",
+            "TID range 5 0",
+        ):
+            with self.subTest(transcript=transcript):
+                sent_keys.clear()
+                self.executor.execute_command(transcript)
+
+                self.assertEqual(sent_keys, ["TID_RANGE_50"])
+                self.assertIsNone(self.executor.current_menu_route)
+                self.assertEqual(
+                    self.executor.last_command_diagnostics[
+                        "selected_action_id"
+                    ],
+                    "radar.tid_range.50_nm",
+                )
+                self.assertEqual(
+                    self.executor.last_command_diagnostics[
+                        "resolution_method"
+                    ],
+                    "exact_tid_range_number",
+                )
+
+    def test_tid_range_phrase_variants_resolve_exact_numbered_action(self):
+        for transcript in (
+            "TID range 50",
+            "set TID range to 50",
+            "TID range 50 NM",
+            "TID range fifty",
+            "TID range five zero",
+            "TID range 5 0",
+            "TID range one zero zero",
+        ):
+            with self.subTest(transcript=transcript):
+                expected_action_id = (
+                    "radar.tid_range.100_nm"
+                    if "one zero zero" in transcript
+                    else "radar.tid_range.50_nm"
+                )
+                self.assertEqual(
+                    self.executor._resolve_menu_action(transcript),
+                    expected_action_id,
+                )
+
+        for transcript in ("TID range 5 0 0", "TID range 2 5 0"):
+            with self.subTest(transcript=transcript):
+                self.assertIsNone(
+                    self.executor._resolve_menu_action(transcript)
+                )
+
+    def test_explicit_tacan_mode_phrase_still_selects_t_r(self):
+        action_id = self.executor._resolve_menu_action("TACAN mode T/R")
+
+        self.assertEqual(action_id, "navigation.tacan.mode_tr")
+
+    def test_ollama_cpu_toggle_controls_request_gpu_setting(self):
+        response_body = json.dumps(
+            {
+                "message": {
+                    "content": json.dumps(
+                        {"action_id": None}
+                    )
+                }
+            }
+        ).encode("utf-8")
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                return response_body
+
+        for cpu_only in (True, False):
+            with self.subTest(cpu_only=cpu_only):
+                self.executor.update_ollama_cpu_only(cpu_only)
+                self.executor.last_command_diagnostics = {}
+                with patch(
+                    "jester_actions.urllib.request.urlopen",
+                    return_value=FakeResponse(),
+                ) as urlopen:
+                    self.executor._resolve_menu_intent_with_llm(
+                        "radio tune TAC"
+                    )
+
+                payload = json.loads(urlopen.call_args.args[0].data)
+                self.assertEqual(
+                    "num_gpu" in payload["options"],
+                    cpu_only,
+                )
+                if cpu_only:
+                    self.assertEqual(payload["options"]["num_gpu"], 0)
+                    self.assertEqual(payload["options"]["num_thread"], 4)
+                else:
+                    self.assertNotIn("num_thread", payload["options"])
+                self.assertTrue(
+                    self.executor.last_command_diagnostics[
+                        "intent_model_requested"
+                    ]
+                )
+                self.assertGreaterEqual(
+                    self.executor.last_command_diagnostics[
+                        "intent_model_request_seconds"
+                    ],
+                    0,
+                )
+                self.assertEqual(
+                    self.executor.last_command_diagnostics["ollama_cpu_only"],
+                    cpu_only,
+                )
+                self.assertEqual(
+                    self.executor.last_command_diagnostics["ollama_cpu_threads"],
+                    4 if cpu_only else None,
+                )
+
+
+if __name__ == "__main__":
+    unittest.main()
