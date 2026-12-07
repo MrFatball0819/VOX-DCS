@@ -1,6 +1,6 @@
 # VOX-DCS
 
-VOX-DCS is a voice-controlled copilot for DCS World. The current beta is for
+VOX-DCS is a voice-operated excuting copilot for DCS World. The current beta is for
 supervised testing in the F-14A and standard F-14B.
 
 ## Quick start
