@@ -24,6 +24,7 @@ from jester_state import JesterStateEngine
 from failed_command_recorder import FailedCommandRecorder
 from recognition_data import RecognitionDataRecorder
 from ollama_manager import OllamaManager
+from dcs_binding_reader import load_f14_pilot_command_categories
 
 CONFIG_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "VOX-DCS"
 CONFIG_FILE = CONFIG_DIR / "config.json"
@@ -43,6 +44,7 @@ class JesterAssistantApp(F14JesterGUI):
         self.start_ollama_with_app = False
         self.download_ollama_model = False
         self.enable_ollama_intent_fallback = True
+        self.enabled_pilot_command_categories = []
         self._ollama_runtime_settings = None
         self.microphone_device_index = None
         self.microphone_device_name = None
@@ -50,6 +52,13 @@ class JesterAssistantApp(F14JesterGUI):
         self.microphone_boost_db = 0
         self.microphone_selection_needs_reselect = False
         self.load_ics_config()
+        available_pilot_categories = load_f14_pilot_command_categories()
+        self.enabled_pilot_command_categories = (
+            self.set_pilot_command_categories(
+                available_pilot_categories,
+                self.enabled_pilot_command_categories,
+            )
+        )
         self.set_microphone_boost_db(self.microphone_boost_db)
         self.refresh_microphone_devices(
             self.microphone_device_index,
@@ -83,6 +92,9 @@ class JesterAssistantApp(F14JesterGUI):
             ollama_cpu_threads=self.cpu_inference_threads,
             enable_ollama_intent_fallback=(
                 self.enable_ollama_intent_fallback
+            ),
+            enabled_pilot_command_categories=(
+                self.enabled_pilot_command_categories
             ),
         )
         self._ollama_shutting_down = threading.Event()
@@ -165,6 +177,24 @@ class JesterAssistantApp(F14JesterGUI):
             self.enable_ollama_intent_fallback = (
                 data.get("enable_ollama_intent_fallback", True) is True
             )
+            pilot_categories = data.get(
+                "enabled_pilot_command_categories",
+                [],
+            )
+            if isinstance(pilot_categories, list) and all(
+                isinstance(category, str) and category.strip()
+                for category in pilot_categories
+            ):
+                self.enabled_pilot_command_categories = sorted(
+                    set(pilot_categories),
+                    key=str.casefold,
+                )
+            else:
+                self.enabled_pilot_command_categories = []
+                print(
+                    "[CONFIG] Invalid pilot command categories; "
+                    "using none."
+                )
             microphone_boost_db = data.get("microphone_boost_db", 0)
             if (
                 isinstance(microphone_boost_db, int)
@@ -245,6 +275,9 @@ class JesterAssistantApp(F14JesterGUI):
             data["download_ollama_model"] = self.download_ollama_model
             data["enable_ollama_intent_fallback"] = (
                 self.enable_ollama_intent_fallback
+            )
+            data["enabled_pilot_command_categories"] = (
+                self.enabled_pilot_command_categories
             )
             data["microphone_device_index"] = self.microphone_device_index
             data["microphone_device_name"] = self.microphone_device_name
@@ -365,6 +398,18 @@ class JesterAssistantApp(F14JesterGUI):
         if action_executor is not None:
             action_executor.update_llm_intent_fallback(enabled)
         self._apply_ollama_runtime_settings()
+
+    def on_pilot_command_categories_changed(self, categories):
+        self.enabled_pilot_command_categories = sorted(
+            set(categories),
+            key=str.casefold,
+        )
+        self.save_ics_config()
+        action_executor = getattr(self, "action_executor", None)
+        if action_executor is not None:
+            action_executor.update_pilot_command_categories(
+                self.enabled_pilot_command_categories
+            )
 
     def on_microphone_device_changed(self, device_index):
         self.microphone_device_index = device_index

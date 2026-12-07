@@ -19,6 +19,7 @@ $arguments = @(
     "--output-filename=VOX-DCS-Beta.exe",
     "--enable-plugin=tk-inter",
     "--include-data-dir=$(Join-Path $projectRoot 'Wheel_Menu')=Wheel_Menu",
+    "--include-data-file=$(Join-Path $projectRoot 'core\custom_commands.json')=core/custom_commands.json",
     "--include-data-file=$(Join-Path $projectRoot 'core\vocabulary.json')=core\vocabulary.json",
     "--include-data-file=$(Join-Path $projectRoot 'core\parakeet_worker.py')=core\parakeet_worker.py",
     "--include-package=whisper",

@@ -12,6 +12,15 @@ class RadioVoiceIntentTests(unittest.TestCase):
         core_directory = Path(__file__).resolve().parent
         self.executor = DCSActionExecutor.__new__(DCSActionExecutor)
         self.executor._log = lambda _message: None
+        self.executor.custom_commands_path = (
+            core_directory / "custom_commands.json"
+        )
+        self.executor.custom_commands = self.executor._load_custom_commands()
+        self.executor.aircraft_model = None
+        self.executor.enabled_pilot_command_categories = set()
+        self.executor.pilot_command_keys = {}
+        self.executor.pilot_command_definitions = {}
+        self.executor.pilot_command_bindings_available = False
         self.executor.voice_exceptions_path = core_directory / "voice_exceptions.json"
         self.executor.menu_tree_dir = (
             core_directory.parent / "Wheel_Menu" / "F-14A-B"
@@ -36,6 +45,223 @@ class RadioVoiceIntentTests(unittest.TestCase):
             self.executor.menu_actions,
             self.executor.menu_action_ids_by_label,
         ) = self.executor._load_menu_actions()
+
+    def test_pilot_commands_require_an_exact_name_and_enabled_category(self):
+        self.executor.aircraft_model = "F-14A"
+        self.executor.wheel_mapping_supported = False
+        self.executor.enabled_pilot_command_categories = {
+            "AFCS Control Panel"
+        }
+        self.executor.pilot_command_keys = {
+            "battery switch on": {
+                "action_id": "pilot.keyboard.battery_switch_on",
+                "display_name": "Battery Switch ON",
+                "category": "AFCS Control Panel",
+                "key": "lshift+b",
+            }
+        }
+        self.executor.pilot_command_definitions = dict(
+            self.executor.pilot_command_keys
+        )
+        sent_keys = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+
+        self.executor._execute_command_locked("Battery Switch ON")
+        self.executor._execute_command_locked("turn on battery switch")
+        self.executor.enabled_pilot_command_categories.clear()
+        self.executor._execute_command_locked("Battery Switch ON")
+
+        self.assertEqual(sent_keys, ["lshift+b"])
+
+    def test_pilot_command_paraphrases_do_not_fall_back_to_jester_intents(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.enabled_pilot_command_categories = {
+            "AFCS Control Panel"
+        }
+        self.executor.pilot_command_definitions = {
+            "battery switch on": {
+                "action_id": "pilot.keyboard.battery_switch_on",
+                "display_name": "Battery Switch ON",
+                "category": "AFCS Control Panel",
+                "key": "lshift+b",
+            }
+        }
+        sent_keys = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+
+        with (
+            patch.object(self.executor, "_resolve_menu_action") as menu_resolver,
+            patch.object(
+                self.executor,
+                "_resolve_menu_intent_with_llm",
+            ) as llm_resolver,
+        ):
+            self.executor._execute_command_locked(
+                "please turn on battery switch"
+            )
+
+        self.assertEqual(sent_keys, [])
+        menu_resolver.assert_not_called()
+        llm_resolver.assert_not_called()
+
+    def test_vague_catapult_context_does_not_invoke_inference(self):
+        self.executor.aircraft_model = "F-14A"
+        sent_keys = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+
+        with patch.object(
+            self.executor,
+            "_resolve_catapult_command_with_llm",
+        ) as catapult_resolver:
+            self.executor._execute_command_locked("Catapult")
+
+        self.assertEqual(sent_keys, [])
+        catapult_resolver.assert_not_called()
+
+    def test_catapult_llm_fallback_is_limited_to_catapult_actions(self):
+        self.executor.aircraft_model = "F-14A"
+        self.executor.pilot_command_bindings_available = False
+        response_body = json.dumps(
+            {
+                "message": {
+                    "content": json.dumps(
+                        {"action_id": "carrier.catapult_salute"}
+                    )
+                }
+            }
+        ).encode("utf-8")
+        sent_keys = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                return response_body
+
+        with patch(
+            "jester_actions.urllib.request.urlopen",
+            return_value=FakeResponse(),
+        ) as urlopen:
+            self.executor.execute_command(
+                "Jester, request a catapult launch and salute"
+            )
+
+        request_payload = json.loads(urlopen.call_args.args[0].data)
+        allowed_actions = json.loads(
+            request_payload["messages"][1]["content"]
+        )["allowed_actions"]
+        self.assertEqual(
+            {action["action_id"] for action in allowed_actions},
+            {"carrier.catapult_salute"},
+        )
+        self.assertEqual(sent_keys, ["lshift+u"])
+        self.assertEqual(
+            self.executor.last_command_diagnostics["selected_action_id"],
+            "carrier.catapult_salute",
+        )
+        self.assertEqual(
+            self.executor.last_command_diagnostics["resolution_method"],
+            "catapult_intent_model",
+        )
+
+    def test_catapult_uses_current_keyboard_diff_and_suppresses_unbound_action(self):
+        self.executor.aircraft_model = "F-14A"
+        self.executor.pilot_command_bindings_available = True
+        self.executor.pilot_command_keys = {
+            "catapult hook up": {
+                "action_id": "pilot.keyboard.catapult_hook_up",
+                "display_name": "Catapult Hook Up",
+                "category": "Flight Control",
+                "key": "lshift+j",
+            }
+        }
+        self.executor.pilot_command_definitions = dict(
+            self.executor.pilot_command_keys
+        )
+        sent_keys = []
+        logs = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+        self.executor._log = logs.append
+
+        self.executor._execute_command_locked("Catapult Hook Up")
+        self.executor.pilot_command_keys = {}
+        self.executor.pilot_command_definitions = {
+            "catapult hook up": {
+                "action_id": "pilot.keyboard.catapult_hook_up",
+                "display_name": "Catapult Hook Up",
+                "category": "Flight Control",
+                "key": None,
+            }
+        }
+        self.executor._execute_command_locked("Catapult Hook Up")
+
+        self.assertEqual(sent_keys, ["lshift+j"])
+        self.assertIn(
+            "[ACTION] -> Catapult Hook Up has no active keyboard binding; "
+            "keystroke suppressed.",
+            logs,
+        )
+
+    def test_catapult_commands_send_their_configured_key_presses(self):
+        self.executor.aircraft_model = "F-14A"
+        sent_keys = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+
+        for transcript, action_id, expected_key in (
+            (
+                "Catapult hook up",
+                "carrier.catapult_hook_up",
+                "u",
+            ),
+            (
+                "Jester, salute to launch",
+                "carrier.catapult_salute",
+                "lshift+u",
+            ),
+        ):
+            with self.subTest(transcript=transcript):
+                self.executor.last_command_diagnostics = {
+                    "selected_action_id": None,
+                    "selected_action_path": None,
+                    "resolution_method": "unresolved",
+                }
+                self.executor._execute_command_locked(transcript)
+
+                self.assertEqual(sent_keys[-1], expected_key)
+                self.assertEqual(
+                    self.executor.last_command_diagnostics["selected_action_id"],
+                    action_id,
+                )
+                self.assertEqual(
+                    self.executor.last_command_diagnostics["resolution_method"],
+                    "custom_command_phrase",
+                )
+
+        self.executor.aircraft_model = "F-14B"
+        self.executor._execute_command_locked("Hook up catapult")
+
+        self.assertEqual(sent_keys, ["u", "lshift+u", "u"])
+
+    def test_catapult_commands_are_suppressed_for_unsupported_aircraft(self):
+        self.executor.aircraft_model = "F/A-18C"
+        sent_keys = []
+        logs = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+        self.executor._log = logs.append
+
+        self.executor._execute_command_locked("Catapult hook up")
+
+        self.assertEqual(sent_keys, [])
+        self.assertIn(
+            "[ACTION] -> Catapult commands require a supported F-14 "
+            "pilot aircraft; keystroke suppressed.",
+            logs,
+        )
 
     def test_radio_commands_navigate_to_the_matching_menu_item(self):
         self.executor.wheel_mapping_supported = True

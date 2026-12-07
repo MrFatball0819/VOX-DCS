@@ -124,6 +124,18 @@ class F14JesterGUI(ctk.CTk):
         self.tab_config.grid_columnconfigure(1, weight=1)
         
         ctk.CTkLabel(self.tab_config, text="ICS PTT / Trigger Mapping", font=ctk.CTkFont(size=16, weight="bold")).grid(row=0, column=0, columnspan=3, padx=15, pady=10, sticky="w")
+        ctk.CTkLabel(
+            self.tab_config,
+            text=(
+                "Jester wheel and Catapult commands are always available. "
+                "Select additional F-14 pilot categories to enable exact "
+                "DCS action-name commands; axis controls are excluded."
+            ),
+            text_color="gray",
+            anchor="w",
+            justify="left",
+            wraplength=680,
+        ).grid(row=1, column=0, columnspan=3, padx=15, pady=(0, 8), sticky="ew")
         
         ctk.CTkLabel(self.tab_config, text="Active ICS Button/Key:", font=ctk.CTkFont(weight="bold")).grid(row=2, column=0, padx=15, pady=15, sticky="w")
         
@@ -146,20 +158,53 @@ class F14JesterGUI(ctk.CTk):
 
         ctk.CTkLabel(
             self.tab_config,
+            text="Additional F-14 Pilot command categories:",
+            font=ctk.CTkFont(weight="bold"),
+        ).grid(row=3, column=0, columnspan=3, padx=15, pady=(10, 4), sticky="w")
+        self.pilot_command_categories_frame = ctk.CTkScrollableFrame(
+            self.tab_config,
+            height=105,
+        )
+        self.pilot_command_categories_frame.grid(
+            row=4,
+            column=0,
+            columnspan=3,
+            padx=15,
+            pady=(0, 10),
+            sticky="ew",
+        )
+        self.pilot_command_category_checkboxes = {}
+        self.pilot_command_categories_status = ctk.CTkLabel(
+            self.pilot_command_categories_frame,
+            text="Waiting for DCS control categories.",
+            text_color="gray",
+            anchor="w",
+        )
+        self.pilot_command_categories_status.grid(
+            row=0,
+            column=0,
+            columnspan=3,
+            padx=8,
+            pady=6,
+            sticky="w",
+        )
+
+        ctk.CTkLabel(
+            self.tab_config,
             text="Microphone input",
             font=ctk.CTkFont(size=16, weight="bold"),
-        ).grid(row=4, column=0, columnspan=3, padx=15, pady=(20, 10), sticky="w")
+        ).grid(row=5, column=0, columnspan=3, padx=15, pady=(10, 10), sticky="w")
         ctk.CTkLabel(
             self.tab_config,
             text="Microphone boost:",
             font=ctk.CTkFont(weight="bold"),
-        ).grid(row=5, column=0, padx=15, pady=10, sticky="w")
+        ).grid(row=6, column=0, padx=15, pady=10, sticky="w")
         microphone_boost_frame = ctk.CTkFrame(
             self.tab_config,
             fg_color="transparent",
         )
         microphone_boost_frame.grid(
-            row=5, column=1, padx=15, pady=10, sticky="w"
+            row=6, column=1, padx=15, pady=10, sticky="w"
         )
         self.microphone_boost_slider = ctk.CTkSlider(
             microphone_boost_frame,
@@ -180,7 +225,7 @@ class F14JesterGUI(ctk.CTk):
             self.tab_config,
             text="Input device:",
             font=ctk.CTkFont(weight="bold"),
-        ).grid(row=6, column=0, padx=15, pady=10, sticky="w")
+        ).grid(row=7, column=0, padx=15, pady=10, sticky="w")
         self.microphone_device_menu = ctk.CTkOptionMenu(
             self.tab_config,
             values=["System Default"],
@@ -188,7 +233,7 @@ class F14JesterGUI(ctk.CTk):
             width=420,
         )
         self.microphone_device_menu.grid(
-            row=6, column=1, padx=15, pady=10, sticky="w"
+            row=7, column=1, padx=15, pady=10, sticky="w"
         )
         self.lbl_microphone_status = ctk.CTkLabel(
             self.tab_config,
@@ -202,9 +247,102 @@ class F14JesterGUI(ctk.CTk):
             wraplength=680,
         )
         self.lbl_microphone_status.grid(
-            row=7, column=0, columnspan=3, padx=15, pady=(0, 10), sticky="ew"
+            row=8, column=0, columnspan=3, padx=15, pady=(0, 10), sticky="ew"
         )
         self.refresh_microphone_devices()
+
+    def set_pilot_command_categories(
+        self,
+        available_categories,
+        selected_categories,
+    ):
+        for checkbox in self.pilot_command_category_checkboxes.values():
+            checkbox.destroy()
+        self.pilot_command_category_checkboxes = {}
+        self.pilot_command_categories_status.grid_forget()
+
+        if available_categories is None:
+            self.pilot_command_categories_status.configure(
+                text=(
+                    "DCS F-14 keyboard defaults were not found; additional "
+                    "pilot categories are unavailable."
+                )
+            )
+            self.pilot_command_categories_status.grid(
+                row=0,
+                column=0,
+                columnspan=3,
+                padx=8,
+                pady=6,
+                sticky="w",
+            )
+            return list(selected_categories)
+
+        categories = sorted(set(available_categories), key=str.casefold)
+        selected = set(selected_categories).intersection(categories)
+        if not categories:
+            self.pilot_command_categories_status.configure(
+                text="No discrete keyboard-bound F-14 pilot categories found."
+            )
+            self.pilot_command_categories_status.grid(
+                row=0,
+                column=0,
+                columnspan=3,
+                padx=8,
+                pady=6,
+                sticky="w",
+            )
+            return []
+
+        for index, category in enumerate(categories):
+            checkbox = ctk.CTkCheckBox(
+                self.pilot_command_categories_frame,
+                text=category,
+                command=self._pilot_command_categories_changed,
+            )
+            checkbox.grid(
+                row=index // 3,
+                column=index % 3,
+                padx=8,
+                pady=5,
+                sticky="w",
+            )
+            if category in selected:
+                checkbox.select()
+            self.pilot_command_category_checkboxes[category] = checkbox
+
+        self._update_pilot_command_categories_status(selected)
+        return sorted(selected)
+
+    def _pilot_command_categories_changed(self):
+        selected = sorted(
+            category
+            for category, checkbox
+            in self.pilot_command_category_checkboxes.items()
+            if checkbox.get() == 1
+        )
+        self._update_pilot_command_categories_status(selected)
+        self.on_pilot_command_categories_changed(selected)
+
+    def _update_pilot_command_categories_status(self, selected):
+        self.pilot_command_categories_status.configure(
+            text=(
+                "No extra categories enabled."
+                if not selected
+                else f"Enabled categories: {', '.join(selected)}"
+            )
+        )
+        self.pilot_command_categories_status.grid(
+            row=(len(self.pilot_command_category_checkboxes) + 2) // 3,
+            column=0,
+            columnspan=3,
+            padx=8,
+            pady=6,
+            sticky="w",
+        )
+
+    def on_pilot_command_categories_changed(self, _categories):
+        pass
 
     def _build_recognition_tab(self):
         self.tab_recognition.grid_columnconfigure(1, weight=1)

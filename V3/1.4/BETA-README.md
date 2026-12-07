@@ -230,6 +230,29 @@ close the menu and use the Jester AI shortcut directly. In close WVR, azimuth
 and elevation scan commands are BVR procedures and are not a practical
 recovery path.
 
+### Catapult commands
+
+In the F-14A/B, say "catapult hook up" to send `U`, or "catapult salute" to
+send `Left Shift+U`. These are separate one-shot commands, not a toggle.
+VOX-DCS uses the active F-14 keyboard binding when it can read it from DCS;
+if DCS keyboard defaults cannot be read, it falls back to the bindings in
+`core/custom_commands.json`. If the DCS profile explicitly unbinds a catapult
+action, VOX-DCS suppresses it.
+
+### Additional pilot command categories
+
+The Configuration tab can enable additional discrete F-14 Pilot keyboard
+categories. Jester wheel actions and catapult commands remain available
+regardless of these selections. The category list comes from the F-14 keyboard
+defaults; active `Keyboard.diff.lua` overrides are applied to the key sent.
+Speak the DCS action name exactly. Axis controls are excluded, and a control
+without an active keyboard binding is suppressed. The Jester AI category is
+handled by the existing Jester commands rather than duplicated here. After a
+direct pilot command, say "close menu" before returning to Jester wheel
+navigation if its in-game menu is still open. LLM intent fallback only
+considers Jester menu actions and the two catapult actions; it never receives
+the optional pilot-category commands as candidates.
+
 ### Manual radio frequency entry
 
 For the mapped AN/ARC-182, say "Jester, tune manual" to open its frequency
