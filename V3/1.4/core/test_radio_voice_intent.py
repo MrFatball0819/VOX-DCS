@@ -46,6 +46,34 @@ class RadioVoiceIntentTests(unittest.TestCase):
             self.executor.menu_action_ids_by_label,
         ) = self.executor._load_menu_actions()
 
+    def test_duplicate_unbound_pilot_action_names_are_skipped_safely(self):
+        pilot_commands = {
+            "Radar Altimeter Control Knob": {
+                "category": "Flight Controls",
+                "key": None,
+            },
+            "radar altimeter control knob": {
+                "category": "Flight Controls",
+                "key": "r",
+            },
+        }
+
+        with patch(
+            "jester_actions.load_f14_pilot_commands",
+            return_value=pilot_commands,
+        ):
+            self.executor._refresh_pilot_command_keys("F-14B")
+
+        self.assertTrue(self.executor.pilot_command_bindings_available)
+        self.assertNotIn(
+            "radar altimeter control knob",
+            self.executor.pilot_command_definitions,
+        )
+        self.assertNotIn(
+            "radar altimeter control knob",
+            self.executor.pilot_command_keys,
+        )
+
     def test_pilot_commands_require_an_exact_name_and_enabled_category(self):
         self.executor.aircraft_model = "F-14A"
         self.executor.wheel_mapping_supported = False

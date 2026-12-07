@@ -187,7 +187,7 @@ class DCSActionExecutor:
             if not normalized_name:
                 continue
             if normalized_name in self.pilot_command_definitions:
-                self.pilot_command_keys.pop(normalized_name)
+                self.pilot_command_keys.pop(normalized_name, None)
                 self.pilot_command_definitions.pop(normalized_name)
                 ambiguous_phrases.add(normalized_name)
                 continue
