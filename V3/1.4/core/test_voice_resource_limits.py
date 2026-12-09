@@ -14,6 +14,7 @@ class VoiceResourceLimitTests(unittest.TestCase):
     def _make_engine(self):
         engine = JesterVoiceEngine.__new__(JesterVoiceEngine)
         engine.backend_lock = RLock()
+        engine.recognition_inference_lock = RLock()
         engine.model = None
         engine.faster_whisper_model = None
         engine.faster_whisper_device = None

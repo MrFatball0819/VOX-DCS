@@ -18,6 +18,7 @@ from whisper.tokenizer import get_tokenizer
 class JesterVoiceEngine:
     MAX_PROMPT_TOKENS = 128
     MAX_STATIC_PROMPT_TOKENS = 88
+    MAX_RETRY_HOTWORDS = 24
     SILENCE_RMS_THRESHOLD = 10 ** (-45 / 20)
 
     def __init__(
@@ -35,15 +36,18 @@ class JesterVoiceEngine:
         microphone_device_host_api=None,
         microphone_boost_db=0,
         on_voice_activity=None,
+        get_retry_vocabulary_func=None,
     ):
         self.get_active_binding = get_active_binding_func
         self.on_transcription = on_transcription
         self.on_voice_activity = on_voice_activity
         self.model_name = model_name
         self.get_menu_vocabulary = get_menu_vocabulary_func
+        self.get_retry_vocabulary = get_retry_vocabulary_func
         self.on_status_update = on_status_update
         self.recognition_settings_lock = threading.Lock()
         self.backend_lock = threading.RLock()
+        self.recognition_inference_lock = threading.RLock()
         self.recognition_backend = recognition_backend
         self.use_whisper_prompt = use_whisper_prompt
         if (
@@ -390,6 +394,115 @@ class JesterVoiceEngine:
                 continue
             prompt = candidate
         return prompt
+
+    def _get_retry_prompt(self, prompt, terms):
+        if self.prompt_tokenizer is None:
+            return prompt
+        prompt = prompt or "DCS F-14:"
+        for term in terms:
+            candidate = f"{prompt} {term.rstrip('.,;')};"
+            if (
+                len(self.prompt_tokenizer.encode(candidate))
+                > self.MAX_PROMPT_TOKENS
+            ):
+                continue
+            prompt = candidate
+        return prompt
+
+    def retranscribe_audio(self, audio_samples, domain, transcript):
+        backend, use_whisper_prompt = self._get_recognition_settings()
+        if backend == "nvidia_parakeet_0_6b_v2":
+            self._update_status(
+                "Category retry is unavailable for the selected Parakeet backend.",
+                "orange",
+            )
+            return None
+        if not use_whisper_prompt:
+            self._update_status(
+                "Category retry skipped because Whisper vocabulary hints are disabled.",
+                "orange",
+            )
+            return None
+
+        started_at = time.perf_counter()
+        with self.recognition_inference_lock:
+            self._ensure_backend(backend)
+            retry_vocabulary = getattr(
+                self,
+                "get_retry_vocabulary",
+                None,
+            )
+            terms = (
+                retry_vocabulary(transcript, domain)
+                if retry_vocabulary is not None
+                else []
+            )
+            prompt = self.initial_prompt
+            hotwords = None
+            if backend == "faster_whisper_small_en":
+                hotwords = (
+                    " ; ".join(terms[:self.MAX_RETRY_HOTWORDS]) or None
+                )
+            else:
+                prompt = self._get_retry_prompt(prompt, terms)
+
+            text, inference_device = self._transcribe_once(
+                np.asarray(audio_samples, dtype=np.float32),
+                backend,
+                prompt,
+                hotwords,
+                ensure_backend=False,
+            )
+        return {
+            "transcript": text,
+            "domain": domain,
+            "hotwords": hotwords,
+            "prompt": prompt,
+            "inference_device": inference_device,
+            "duration_seconds": round(time.perf_counter() - started_at, 3),
+        }
+
+    def _transcribe_once(
+        self,
+        audio_np,
+        backend,
+        prompt_text,
+        hotwords=None,
+        ensure_backend=True,
+    ):
+        with self.recognition_inference_lock:
+            if ensure_backend:
+                self._ensure_backend(backend)
+            if backend == "faster_whisper_small_en":
+                kwargs = {
+                    "language": "en",
+                    "condition_on_previous_text": False,
+                    "initial_prompt": prompt_text,
+                }
+                if hotwords:
+                    kwargs["hotwords"] = hotwords
+                segments, _ = self.faster_whisper_model.transcribe(
+                    audio_np,
+                    **kwargs,
+                )
+                text = "".join(
+                    segment.text for segment in segments
+                ).strip()
+                return text, self.faster_whisper_device
+            if backend == "whisper_small_en":
+                result = self.model.transcribe(
+                    audio_np,
+                    language="en",
+                    condition_on_previous_text=False,
+                    initial_prompt=prompt_text,
+                )
+                return result.get("text", "").strip(), str(self.model.device)
+
+            text = self.parakeet_backend.transcribe(
+                audio_np,
+                self.sample_rate,
+            )
+            return text, self.parakeet_backend.device
 
     def _audio_callback(self, indata, frames, time_info, status):
         """Sounddevice callback to continuously capture microphone frames when recording."""
@@ -853,39 +966,18 @@ class JesterVoiceEngine:
                 )
                 return
 
-            self._ensure_backend(backend)
-            if backend in {"whisper_small_en", "faster_whisper_small_en"}:
-                is_faster_whisper = backend == "faster_whisper_small_en"
+            with self.recognition_inference_lock:
+                self._ensure_backend(backend)
                 prompt_text = (
                     self._get_transcription_prompt()
                     if use_whisper_prompt
                     else None
                 )
-                if is_faster_whisper:
-                    metadata["inference_device"] = self.faster_whisper_device
-                    segments, _info = self.faster_whisper_model.transcribe(
-                        audio_np,
-                        language="en",
-                        condition_on_previous_text=False,
-                        initial_prompt=prompt_text,
-                    )
-                    text = "".join(
-                        segment.text for segment in segments
-                    ).strip()
-                else:
-                    metadata["inference_device"] = str(self.model.device)
-                    result = self.model.transcribe(
-                        audio_np,
-                        language="en",
-                        condition_on_previous_text=False,
-                        initial_prompt=prompt_text,
-                    )
-                    text = result.get("text", "").strip()
-            else:
-                metadata["inference_device"] = self.parakeet_backend.device
-                text = self.parakeet_backend.transcribe(
+                text, metadata["inference_device"] = self._transcribe_once(
                     audio_np,
-                    self.sample_rate,
+                    backend,
+                    prompt_text,
+                    ensure_backend=False,
                 )
 
             duration = time.perf_counter() - started_at

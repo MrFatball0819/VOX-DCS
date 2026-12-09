@@ -13,6 +13,7 @@ class SilenceGateTests(unittest.TestCase):
     def make_engine(self):
         engine = JesterVoiceEngine.__new__(JesterVoiceEngine)
         engine.recognition_settings_lock = RLock()
+        engine.recognition_inference_lock = RLock()
         engine.recognition_backend = "faster_whisper_small_en"
         engine.use_whisper_prompt = False
         engine.cpu_inference_threads = 4

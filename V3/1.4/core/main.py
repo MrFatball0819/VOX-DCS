@@ -342,6 +342,9 @@ class JesterAssistantApp(F14JesterGUI):
             microphone_boost_db=self.microphone_boost_db,
             on_status_update=self.update_recognition_status,
             on_voice_activity=self.action_executor.set_voice_pipeline_active,
+            get_retry_vocabulary_func=(
+                self.action_executor.get_whisper_retry_terms
+            ),
         )
         self.voice_engine.start()
 
@@ -515,15 +518,124 @@ class JesterAssistantApp(F14JesterGUI):
                 and transcript.strip()
             ):
                 try:
-                    parser_text = self.action_executor._apply_voice_vocabulary(
-                        transcript
-                    )
                     action_logs = self.action_executor.execute_command(
                         transcript,
                         audio_samples,
+                        allow_intent_model=False,
+                        record_unresolved=False,
                     )
                     command_diagnostics = dict(
                         self.action_executor.last_command_diagnostics
+                    )
+                    first_pass_transcript = transcript
+                    retry_required = self._should_retry_recognition(
+                        action_logs
+                    )
+                    domain = (
+                        self.action_executor.get_recognition_domain(
+                            first_pass_transcript
+                        )
+                    )
+                    retry_qualified = (
+                        retry_required
+                        and self.action_executor.has_recognition_retry_evidence(
+                            first_pass_transcript
+                        )
+                    )
+                    retry_attempted = retry_required and retry_qualified
+                    if retry_required and not retry_qualified:
+                        recognition_metadata["retry"] = {
+                            "attempted": False,
+                            "domain": domain,
+                            "reason": "unqualified_transcript",
+                        }
+                        self.log_state(
+                            "[VOICE] Recognition retry skipped; transcript "
+                            "had no qualified command evidence."
+                        )
+                    elif not retry_required:
+                        recognition_metadata["retry"] = {
+                            "attempted": False,
+                            "domain": domain,
+                        }
+
+                    if retry_attempted:
+                        recognition_metadata["first_pass_transcript"] = (
+                            first_pass_transcript
+                        )
+                        retry_result = None
+                        if audio_samples is not None:
+                            try:
+                                retry_result = (
+                                    self.voice_engine.retranscribe_audio(
+                                        audio_samples,
+                                        domain,
+                                        first_pass_transcript,
+                                    )
+                                )
+                            except Exception as error:
+                                self.log_state(
+                                    "[VOICE ERROR] Category-aware retry "
+                                    f"failed: {type(error).__name__}: {error}"
+                                )
+                        if retry_result is not None:
+                            retry_transcript = retry_result["transcript"]
+                            recognition_metadata["retry"] = {
+                                **retry_result,
+                                "attempted": True,
+                            }
+                            self.log_state(
+                                "[VOICE] Recognition retry used "
+                                f"{domain or 'generic'} vocabulary: "
+                                f"{retry_transcript!r}."
+                            )
+                            if retry_transcript.strip():
+                                transcript = retry_transcript
+                                action_logs = self.action_executor.execute_command(
+                                    transcript,
+                                    audio_samples,
+                                    allow_intent_model=False,
+                                    record_unresolved=False,
+                                )
+                                command_diagnostics = dict(
+                                    self.action_executor.last_command_diagnostics
+                                )
+                        else:
+                            recognition_metadata["retry"] = {
+                                "attempted": False,
+                                "domain": domain,
+                            }
+
+                        if (
+                            retry_qualified
+                            and self._should_retry_recognition(action_logs)
+                        ):
+                            action_logs = self.action_executor.execute_command(
+                                transcript,
+                                audio_samples,
+                                allow_intent_model=True,
+                                record_unresolved=False,
+                            )
+                            command_diagnostics = dict(
+                                self.action_executor.last_command_diagnostics
+                            )
+
+                        if (
+                            command_diagnostics["selected_action_id"] is None
+                            and self._should_retry_recognition(action_logs)
+                        ):
+                            parser_text = (
+                                self.action_executor._apply_voice_vocabulary(
+                                    transcript
+                                )
+                            )
+                            self.action_executor.record_unresolved_command(
+                                transcript,
+                                audio_samples,
+                                parser_text=parser_text,
+                            )
+                    parser_text = self.action_executor._apply_voice_vocabulary(
+                        transcript
                     )
                     joined_logs = "\n".join(action_logs).lower()
                     if any(
@@ -534,6 +646,10 @@ class JesterAssistantApp(F14JesterGUI):
                             "could not be parsed",
                             "unavailable",
                         )
+                    ) or (
+                        command_diagnostics is not None
+                        and command_diagnostics["selected_action_id"] is None
+                        and self._should_retry_recognition(action_logs)
                     ):
                         result_category = "suppressed_or_unresolved"
                     elif action_logs:
@@ -567,6 +683,24 @@ class JesterAssistantApp(F14JesterGUI):
                 self.action_executor.execute_command(spoken_text, audio_samples)
             else:
                 self.log_state("[Voice Error] Received an empty transcript.")
+
+    @staticmethod
+    def _should_retry_recognition(action_logs):
+        retry_markers = (
+            "no matching keystroke found",
+            "catapult intent fallback is disabled",
+            "catapult intent model abstained",
+            "catapult intent parsing failed",
+            "catapult intent response is invalid",
+            "catapult intent response has no content",
+            "catapult intent model returned an unknown action",
+            "catapult request did not identify",
+        )
+        return any(
+            marker in log.lower()
+            for log in action_logs
+            for marker in retry_markers
+        )
 
     def handle_telemetry(self, data):
         """Processes incoming JSON telemetry directly through JesterStateEngine."""

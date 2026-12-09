@@ -458,6 +458,21 @@ class F14JesterGUI(ctk.CTk):
             row=8, column=0, columnspan=2, padx=15, pady=10, sticky="w"
         )
 
+        ctk.CTkLabel(
+            self.tab_recognition,
+            text=(
+                "For best recognition, say the category first, then the "
+                "command (for example: 'Radar, TID range 100' or "
+                "'Data Link, set host')."
+            ),
+            text_color="gray",
+            anchor="w",
+            justify="left",
+            wraplength=680,
+        ).grid(
+            row=9, column=0, columnspan=2, padx=15, pady=(10, 0), sticky="ew"
+        )
+
         self.lbl_recognition_status = ctk.CTkLabel(
             self.tab_recognition,
             text="Whisper small.en selected.",
@@ -467,7 +482,7 @@ class F14JesterGUI(ctk.CTk):
             wraplength=680,
         )
         self.lbl_recognition_status.grid(
-            row=9, column=0, columnspan=2, padx=15, pady=10, sticky="ew"
+            row=10, column=0, columnspan=2, padx=15, pady=10, sticky="ew"
         )
         self.lbl_recognition_data = ctk.CTkLabel(
             self.tab_recognition,
@@ -483,7 +498,7 @@ class F14JesterGUI(ctk.CTk):
             wraplength=680,
         )
         self.lbl_recognition_data.grid(
-            row=10, column=0, columnspan=2, padx=15, pady=(10, 5), sticky="ew"
+            row=11, column=0, columnspan=2, padx=15, pady=(10, 5), sticky="ew"
         )
 
     def refresh_microphone_devices(

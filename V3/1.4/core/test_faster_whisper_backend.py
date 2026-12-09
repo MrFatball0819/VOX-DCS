@@ -17,6 +17,7 @@ class FasterWhisperBackendTests(unittest.TestCase):
         engine = JesterVoiceEngine.__new__(JesterVoiceEngine)
         engine.backend_lock = RLock()
         engine.recognition_settings_lock = RLock()
+        engine.recognition_inference_lock = RLock()
         engine.recognition_backend = "faster_whisper_small_en"
         engine.use_whisper_prompt = True
         engine.cpu_inference_threads = 4
@@ -33,6 +34,9 @@ class FasterWhisperBackendTests(unittest.TestCase):
         engine.transcript_event_queue = Queue()
         engine._update_status = lambda *_args: None
         engine._get_transcription_prompt = lambda: "DCS F-14: TID"
+        engine.get_retry_vocabulary = (
+            lambda _transcript, _domain: ["radar", "target size small"]
+        )
         engine._queue_transcript_event = (
             lambda message, audio_samples=None, metadata=None:
             engine.transcript_event_queue.put(
@@ -196,6 +200,38 @@ class FasterWhisperBackendTests(unittest.TestCase):
                 "language": "en",
                 "condition_on_previous_text": False,
                 "initial_prompt": "DCS F-14: TID",
+            },
+        )
+
+    def test_retry_uses_category_hotwords_with_faster_whisper(self):
+        engine = self._make_engine()
+        calls = []
+        engine._ensure_backend = lambda _backend: None
+        engine.faster_whisper_device = "cpu"
+        engine.faster_whisper_model = SimpleNamespace(
+            transcribe=lambda *args, **kwargs: calls.append((args, kwargs))
+            or (
+                iter([SimpleNamespace(text=" target size small")]),
+                object(),
+            )
+        )
+        audio = np.zeros(16000, dtype=np.float32)
+
+        result = engine.retranscribe_audio(
+            audio,
+            "radar",
+            "radar target size sml",
+        )
+
+        self.assertEqual(result["transcript"], "target size small")
+        self.assertEqual(result["domain"], "radar")
+        self.assertEqual(
+            calls[0][1],
+            {
+                "language": "en",
+                "condition_on_previous_text": False,
+                "initial_prompt": "DCS F-14: TID",
+                "hotwords": "radar ; target size small",
             },
         )
 

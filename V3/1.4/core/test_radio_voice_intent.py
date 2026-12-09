@@ -74,6 +74,55 @@ class RadioVoiceIntentTests(unittest.TestCase):
             self.executor.pilot_command_keys,
         )
 
+    def test_recognition_domain_and_retry_vocabulary_use_category_prefixes(self):
+        self.assertEqual(
+            self.executor.get_recognition_domain(
+                "Jester, Radar, target size small"
+            ),
+            "radar",
+        )
+        self.assertEqual(
+            self.executor.get_recognition_domain("Data Link, set host"),
+            "radio",
+        )
+        self.assertIsNone(
+            self.executor.get_recognition_domain("tatapo salute")
+        )
+
+        radar_terms = self.executor.get_whisper_retry_terms(
+            "Radar target size small",
+            "radar",
+        )
+        generic_terms = self.executor.get_whisper_retry_terms(
+            "tatapo salute",
+        )
+        self.assertTrue(
+            any("target size" in term for term in radar_terms)
+        )
+        self.assertIn("catapult salute", generic_terms)
+
+    def test_command_attempt_can_defer_llm_and_unresolved_recording(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {}
+        unresolved_records = []
+        self.executor.on_unresolved = (
+            lambda *args, **kwargs: unresolved_records.append(args)
+        )
+        with patch("jester_actions.urllib.request.urlopen") as urlopen:
+            self.executor.execute_command(
+                "unrecognized command",
+                [0.0],
+                allow_intent_model=False,
+                record_unresolved=False,
+            )
+
+        urlopen.assert_not_called()
+        self.assertEqual(
+            self.executor.last_command_diagnostics["resolution_method"],
+            "unresolved",
+        )
+        self.assertEqual(unresolved_records, [])
+
     def test_pilot_commands_require_an_exact_name_and_enabled_category(self):
         self.executor.aircraft_model = "F-14A"
         self.executor.wheel_mapping_supported = False
@@ -332,6 +381,210 @@ class RadioVoiceIntentTests(unittest.TestCase):
                         ["CLOSE", "MENU", "MENU"]
                         + [f"SLOT_{slot}" for slot in route],
                     )
+
+    def test_active_scan_elevation_menu_resolves_its_altitude_option(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        sent_keys = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+
+        with patch("jester_actions.time.sleep"), patch(
+            "jester_actions.urllib.request.urlopen"
+        ) as urlopen:
+            for transcript in ("5000 feet", "5 000 feet", "5 000"):
+                with self.subTest(transcript=transcript):
+                    self.executor.current_menu_route = None
+                    self.executor.execute_command(
+                        "Jester scan elevation 15 NM"
+                    )
+                    self.assertEqual(
+                        self.executor.current_menu_route,
+                        [2, 1, 2, 2],
+                    )
+                    sent_keys.clear()
+                    self.executor.execute_command(transcript)
+
+                    self.assertEqual(
+                        self.executor.last_command_diagnostics[
+                            "selected_action_id"
+                        ],
+                        "radar.scan_elevation.15_nm.altitude.5000_ft",
+                    )
+                    self.assertEqual(sent_keys, ["SLOT_2"])
+                    self.assertIsNone(self.executor.current_menu_route)
+
+        urlopen.assert_not_called()
+
+    def test_explicit_target_size_opens_submenu_without_guessing_option(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        sent_keys = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+
+        with patch("jester_actions.time.sleep"), patch(
+            "jester_actions.urllib.request.urlopen"
+        ) as urlopen:
+            self.executor.execute_command("Jester radar target size")
+
+        urlopen.assert_not_called()
+        self.assertEqual(
+            self.executor.last_command_diagnostics["selected_action_id"],
+            "radar.settings.target_size",
+        )
+        self.assertEqual(self.executor.current_menu_route, [2, 1, 5, 5])
+        self.assertEqual(
+            sent_keys,
+            [
+                "CLOSE",
+                "MENU",
+                "MENU",
+                "SLOT_2",
+                "SLOT_1",
+                "SLOT_5",
+                "SLOT_5",
+            ],
+        )
+
+    def test_local_intent_model_cannot_select_unspoken_target_size_option(self):
+        target_size_normal = self.executor.menu_actions[
+            "radar.settings.target_size.normal"
+        ]
+        self.assertFalse(
+            self.executor._has_spoken_menu_option(
+                "Jester radar target size",
+                target_size_normal,
+            )
+        )
+        self.assertTrue(
+            self.executor._has_spoken_menu_option(
+                "Jester radar target size normal",
+                target_size_normal,
+            )
+        )
+
+        response_body = json.dumps(
+            {
+                "message": {
+                    "content": json.dumps(
+                        {"action_id": "radar.settings.target_size.normal"}
+                    )
+                }
+            }
+        ).encode("utf-8")
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                return response_body
+
+        with patch(
+            "jester_actions.urllib.request.urlopen",
+            return_value=FakeResponse(),
+        ):
+            self.assertIsNone(
+                self.executor._resolve_menu_intent_with_llm(
+                    "Jester radar target size"
+                )
+            )
+
+    def test_plural_data_link_hosts_uses_local_intent_inference(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        sent_keys = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+        response_body = json.dumps(
+            {
+                "message": {
+                    "content": json.dumps(
+                        {"action_id": "radio.datalink.set_host"}
+                    )
+                }
+            }
+        ).encode("utf-8")
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                return response_body
+
+        with patch("jester_actions.time.sleep"), patch(
+            "jester_actions.urllib.request.urlopen",
+            return_value=FakeResponse(),
+        ) as urlopen:
+            self.executor.execute_command(
+                "Jester, Data Link set hosts"
+            )
+            diagnostics = dict(self.executor.last_command_diagnostics)
+            route_after_selection = self.executor.current_menu_route
+
+            self.executor.execute_command("exit")
+
+        payload = json.loads(urlopen.call_args.args[0].data)
+        user_context = json.loads(payload["messages"][1]["content"])
+        candidate_ids = {
+            action["action_id"]
+            for action in user_context["allowed_actions"]
+        }
+        self.assertIn("radio.datalink.set_host", candidate_ids)
+        self.assertNotIn("radio.datalink", candidate_ids)
+        self.assertEqual(
+            diagnostics["selected_action_id"],
+            "radio.datalink.set_host",
+        )
+        self.assertEqual(route_after_selection, [7, 3])
+        self.assertEqual(
+            sent_keys,
+            ["CLOSE", "MENU", "MENU", "SLOT_7", "SLOT_3", "CLOSE"],
+        )
+        self.assertIsNone(self.executor.current_menu_route)
+
+    def test_eject_off_does_not_match_generic_off_actions(self):
+        for transcript in (
+            "Jester set eject off",
+            "Jester set e jet off",
+        ):
+            with self.subTest(transcript=transcript):
+                self.assertIsNone(
+                    self.executor._resolve_menu_action(transcript)
+                )
+                self.assertEqual(
+                    self.executor._retrieve_local_intent_candidates(
+                        transcript
+                    ),
+                    [],
+                )
+                with patch(
+                    "jester_actions.urllib.request.urlopen"
+                ) as urlopen:
+                    self.assertIsNone(
+                        self.executor._resolve_menu_intent_with_llm(
+                            transcript
+                        )
+                    )
+
+                urlopen.assert_not_called()
 
     def test_wake_word_only_transcript_is_ignored_before_command_handling(self):
         self.executor.wheel_mapping_supported = True
@@ -1117,6 +1370,82 @@ class RadioVoiceIntentTests(unittest.TestCase):
             self.executor.last_command_diagnostics["intent_model_requested"]
         )
 
+    def test_local_intent_requires_action_specific_evidence(self):
+        for transcript in (
+            "Jester Toontuck Radio",
+            "Jester, TWS radio",
+        ):
+            with self.subTest(transcript=transcript):
+                self.assertEqual(
+                    self.executor._retrieve_local_intent_candidates(
+                        transcript
+                    ),
+                    [],
+                )
+
+        with patch("jester_actions.urllib.request.urlopen") as urlopen:
+            self.assertIsNone(
+                self.executor._resolve_menu_intent_with_llm(
+                    "Jester Toontuck Radio"
+                )
+            )
+
+        urlopen.assert_not_called()
+        self.assertIsNone(
+            self.executor._resolve_menu_action("Jester, TWS radio")
+        )
+        self.assertIsNone(
+            self.executor._resolve_menu_action("Jester Toontuck Radio")
+        )
+        self.assertEqual(
+            self.executor._resolve_menu_action("Jester radio tune TAC"),
+            "radio.arc_182.tune_tac",
+        )
+
+        for transcript in (
+            "Jester radio tune TAC",
+            "Just a radio tuned TAC",
+            "Jester radio TUNETAC",
+            "Jester set Data Link host",
+        ):
+            with self.subTest(transcript=transcript):
+                candidate_ids = {
+                    action_id
+                    for action_id, _action
+                    in self.executor._retrieve_local_intent_candidates(
+                        transcript
+                    )
+                }
+                expected_action_id = (
+                    "radio.datalink.set_host"
+                    if "host" in transcript.lower()
+                    else "radio.arc_182.tune_tac"
+                )
+                self.assertIn(expected_action_id, candidate_ids)
+
+    def test_recognition_retry_requires_command_evidence(self):
+        for transcript in (
+            "Jester",
+            "Jester, radio",
+            "Jester, TWS radio",
+            "Jester salute",
+            "Jester Toontuck Radio",
+        ):
+            with self.subTest(transcript=transcript):
+                self.assertFalse(
+                    self.executor.has_recognition_retry_evidence(transcript)
+                )
+
+        for transcript in (
+            "Jester radio tune TAC",
+            "tatapo salute",
+            "catapult salute to launch",
+        ):
+            with self.subTest(transcript=transcript):
+                self.assertTrue(
+                    self.executor.has_recognition_retry_evidence(transcript)
+                )
+
     def test_disabling_llm_fallback_keeps_strict_phrase_matching(self):
         self.executor.wheel_mapping_supported = True
         self.executor.dcs_keys = {
@@ -1167,59 +1496,29 @@ class RadioVoiceIntentTests(unittest.TestCase):
         }
         sent_keys = []
         self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
-        response_body = json.dumps(
-            {
-                "message": {
-                    "content": json.dumps(
-                        {"action_id": "radar.wvr.jettison_drop_tanks"}
-                    )
-                }
-            }
-        ).encode("utf-8")
-
-        class FakeResponse:
-            def __enter__(self):
-                return self
-
-            def __exit__(self, *_args):
-                return False
-
-            def read(self):
-                return response_body
-
         with patch("jester_actions.time.sleep"), patch(
-            "jester_actions.urllib.request.urlopen",
-            return_value=FakeResponse(),
+            "jester_actions.urllib.request.urlopen"
         ) as urlopen:
             self.executor.execute_command("Jester Drop Tank")
 
-        payload = json.loads(urlopen.call_args.args[0].data)
-        user_context = json.loads(payload["messages"][1]["content"])
-        action = next(
-            action
-            for action in user_context["allowed_actions"]
-            if action["action_id"] == "radar.wvr.jettison_drop_tanks"
-        )
-        self.assertEqual(
-            action["intent_description"],
-            "Jettison (discard) the aircraft's external fuel drop tanks. "
-            "A request to drop a tank means discard the fuel tank, not deploy "
-            "or release a weapon.",
-        )
+        urlopen.assert_not_called()
         self.assertEqual(
             self.executor.last_command_diagnostics["selected_action_id"],
             "radar.wvr.jettison_drop_tanks",
         )
-        self.assertEqual(
+        self.assertIn(
             self.executor.last_command_diagnostics["resolution_method"],
-            "local_intent_model",
+            {
+                "exact_intent_synonym",
+                "exact_unordered_menu_phrase",
+            },
         )
         self.assertEqual(
             sent_keys,
             ["CLOSE", "MENU", "MENU", "SLOT_2", "SLOT_2", "SLOT_2"],
         )
 
-    def test_bvr_within_visual_range_is_a_teleport_to_canonical_wvr_menu(self):
+    def test_within_visual_range_phrase_routes_to_wvr_menu(self):
         teleport = self.executor.menu_actions["radar.within_visual_range"]
 
         self.assertEqual(teleport["route"], [2, 1, 6])
@@ -1242,12 +1541,19 @@ class RadioVoiceIntentTests(unittest.TestCase):
         sent_keys = []
         self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
 
-        with patch("jester_actions.time.sleep"):
-            self.executor._navigate_to_menu_action("radar.within_visual_range")
+        with patch("jester_actions.time.sleep"), patch(
+            "jester_actions.urllib.request.urlopen"
+        ) as urlopen:
+            self.executor.execute_command("Jester within visual range")
 
+        urlopen.assert_not_called()
+        self.assertEqual(
+            self.executor.last_command_diagnostics["selected_action_id"],
+            "radar.air_to_air.within_visual_range",
+        )
         self.assertEqual(
             sent_keys,
-            ["CLOSE", "MENU", "MENU", "SLOT_2", "SLOT_1", "SLOT_6"],
+            ["CLOSE", "MENU", "MENU", "SLOT_2", "SLOT_2"],
         )
         self.assertEqual(self.executor.current_menu_route, [2, 2])
 
@@ -1385,6 +1691,28 @@ class RadioVoiceIntentTests(unittest.TestCase):
                     ],
                     "exact_tid_range_number",
                 )
+
+    def test_tid_range_auto_falls_back_to_wheel_when_binding_is_missing(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        sent_keys = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+
+        with patch("jester_actions.time.sleep"):
+            self.executor.execute_command("TID Range Auto")
+
+        self.assertEqual(
+            sent_keys,
+            ["CLOSE", "MENU", "MENU", "SLOT_2", "SLOT_1", "SLOT_4", "SLOT_1"],
+        )
+        self.assertEqual(
+            self.executor.last_command_diagnostics["selected_action_id"],
+            "radar.tid_range.auto",
+        )
 
     def test_tid_range_phrase_variants_resolve_exact_numbered_action(self):
         for transcript in (

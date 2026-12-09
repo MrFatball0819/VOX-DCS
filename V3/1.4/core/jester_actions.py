@@ -6,6 +6,7 @@ import threading
 import urllib.error
 import urllib.request
 import wave
+from difflib import SequenceMatcher
 from pathlib import Path
 from pynput.keyboard import Controller, Key
 import ctypes
@@ -37,6 +38,30 @@ class DCSActionExecutor:
     MAX_LOCAL_INTENT_CANDIDATES = 16
     MIN_LOCAL_INTENT_RETRIEVAL_SCORE = 0.08
     LOCAL_INTENT_RETRIEVAL_SCORE_MARGIN = 0.22
+    MIN_LOCAL_INTENT_EVIDENCE_SCORE = 0.60
+    MIN_LOCAL_INTENT_TOKEN_SIMILARITY = 0.88
+    MIN_LOCAL_INTENT_COMPOUND_SIMILARITY = 0.80
+    LOCAL_INTENT_NON_DECISIVE_WORDS = frozenset(
+        {
+            "a",
+            "an",
+            "and",
+            "for",
+            "from",
+            "hey",
+            "in",
+            "jester",
+            "just",
+            "mode",
+            "of",
+            "please",
+            "select",
+            "set",
+            "the",
+            "to",
+            "with",
+        }
+    )
     TID_RANGE_BINDING_KEYS = {
         "radar.tid_range.auto": "tid_range_auto",
         "radar.tid_range.25_nm": "tid_range_25",
@@ -49,6 +74,20 @@ class DCSActionExecutor:
         "waypoint": "navigation",
         "way point": "navigation",
     }
+    RECOGNITION_DOMAIN_PREFIXES = {
+        "radar": ("radar",),
+        "radio": ("radio", "data link", "datalink", "link 4"),
+        "navigation": ("navigation", "nav"),
+        "weapons": ("weapons", "weapon"),
+        "defensive": ("defensive", "defense", "countermeasures"),
+        "utility": ("utility", "crew"),
+        "carrier": ("carrier", "catapult"),
+    }
+    RECOGNITION_RETRY_CUE_WORDS = frozenset(
+        {
+            "salute",
+        }
+    )
     INTENT_DOMAIN_BOOST = 0.12
     INITIAL_MENU_STATES = {
         "jester_active_status": "active",
@@ -341,6 +380,92 @@ class DCSActionExecutor:
                 in self.enabled_pilot_command_categories
             )
             return terms
+
+    def get_recognition_domain(self, transcript):
+        normalized_text = self._normalize_menu_phrase(transcript)
+        normalized_text = re.sub(
+            r"^(?:(?:jester|please|hey)\s+)+",
+            "",
+            normalized_text,
+        )
+        matched_domains = {
+            domain
+            for domain, prefixes in self.RECOGNITION_DOMAIN_PREFIXES.items()
+            if any(
+                re.match(
+                    rf"^{re.escape(prefix)}(?:\b|$)",
+                    normalized_text,
+                )
+                for prefix in prefixes
+            )
+        }
+        return next(iter(matched_domains)) if len(matched_domains) == 1 else None
+
+    def has_recognition_retry_evidence(self, transcript):
+        normalized_text = self._normalize_menu_phrase(
+            self._apply_voice_vocabulary(transcript)
+        )
+        if self._retrieve_local_intent_candidates(normalized_text):
+            return True
+        if self._catapult_intent_candidates(
+            normalized_text,
+            self._custom_commands_by_id(),
+        ):
+            return True
+
+        words = set(normalized_text.split())
+        non_decisive_words = self._local_intent_non_decisive_words()
+        if (
+            words & self.RECOGNITION_RETRY_CUE_WORDS
+            and len(words - non_decisive_words) >= 2
+        ):
+            return True
+
+        pilot_command = self._matches_pilot_command_words(normalized_text)
+        return bool(
+            pilot_command
+            and pilot_command["category"]
+            in self.enabled_pilot_command_categories
+        )
+
+    def get_whisper_retry_terms(self, transcript, domain=None):
+        query_words = set(self._normalize_menu_phrase(transcript).split())
+        with self.binding_lock:
+            terms = []
+            seen_terms = set()
+            for action in self.menu_actions.values():
+                if domain is not None and action["domain"] != domain:
+                    continue
+                terms.extend(
+                    [action["label"]]
+                    + list(action["phrases"])
+                    + list(action.get("intent_synonyms", set()))
+                )
+            if domain in {None, "carrier"}:
+                terms.extend(
+                    phrase
+                    for command in self._custom_commands_by_id().values()
+                    for phrase in (
+                        [command["display_name"]]
+                        + command["intent_synonyms"]
+                    )
+                )
+
+        ranked_terms = []
+        for term in terms:
+            normalized_term = self._normalize_menu_phrase(term)
+            if not normalized_term or normalized_term in seen_terms:
+                continue
+            seen_terms.add(normalized_term)
+            overlap = len(set(normalized_term.split()) & query_words)
+            ranked_terms.append((overlap, normalized_term))
+        ranked_terms.sort(key=lambda item: (-item[0], item[1]))
+        selected_terms = [
+            ranked_term[1] for ranked_term in ranked_terms[:24]
+        ]
+        if domain is not None:
+            selected_terms.insert(0, domain)
+        return selected_terms
 
     def _load_menu_actions(self):
         self._intent_word_weights_cache = None
@@ -1063,6 +1188,18 @@ class DCSActionExecutor:
                 )
                 return action_id
 
+        current_menu_option = self._resolve_current_menu_option(text)
+        if current_menu_option is not None:
+            self._record_selected_action(
+                current_menu_option,
+                "active_menu_option_phrase",
+            )
+            self._log(
+                "[PARSER] Active menu context matched option "
+                f"{current_menu_option!r}."
+            )
+            return current_menu_option
+
         query_words = [
             word for word in normalized_text.split()
             if word not in {"jester", "just", "please", "hey", "to"}
@@ -1132,6 +1269,68 @@ class DCSActionExecutor:
             )
         }
         weights = self._menu_intent_word_weights()
+        non_decisive_words = self._local_intent_non_decisive_words()
+        transcript_words = set(normalized_text.split())
+        exact_matches = []
+        for action_id, action in self.menu_actions.items():
+            if explicit_domains and action["domain"] not in explicit_domains:
+                continue
+            exact_phrases = (
+                action["phrases"]
+                | action.get("intent_synonyms", set())
+                | {action["label"]}
+            )
+            exact_phrase_words = [
+                set(self._normalize_menu_phrase(phrase).split())
+                for phrase in exact_phrases
+            ]
+            recognized_action_words = set().union(*exact_phrase_words)
+            if any(
+                phrase_words
+                and phrase_words.issubset(transcript_words)
+                and transcript_words - phrase_words
+                <= non_decisive_words | recognized_action_words
+                for phrase_words in exact_phrase_words
+            ):
+                exact_matches.append(action_id)
+
+        if len(exact_matches) > 1:
+            target_routes = {
+                tuple(self.menu_actions[action_id]["target_route"])
+                for action_id in exact_matches
+                if isinstance(
+                    self.menu_actions[action_id]["target_route"],
+                    list,
+                )
+            }
+            canonical_matches = [
+                action_id
+                for action_id in exact_matches
+                if tuple(self.menu_actions[action_id]["route"])
+                in target_routes
+            ]
+            if len(canonical_matches) == 1:
+                exact_matches = canonical_matches
+
+        if len(exact_matches) == 1:
+            action_id = exact_matches[0]
+            self._record_selected_action(
+                action_id,
+                "exact_unordered_menu_phrase",
+            )
+            self._log(
+                f"[PARSER] Exact unordered menu phrase matched "
+                f"{action_id!r}."
+            )
+            return action_id
+        if len(exact_matches) > 1:
+            self._last_intent_candidate_ids = exact_matches
+            self._log(
+                "[PARSER] Exact unordered menu phrase matched multiple "
+                "actions; deferring selection to local intent inference."
+            )
+            return None
+
         intent_domains = {
             domain
             for keyword, domain in self.INTENT_DOMAIN_KEYWORDS.items()
@@ -1145,14 +1344,25 @@ class DCSActionExecutor:
         for action_id, action in self.menu_actions.items():
             if explicit_domains and action["domain"] not in explicit_domains:
                 continue
+            intent_phrases = (
+                action["phrases"]
+                | action.get("intent_synonyms", set())
+            )
             if action["strict_intent"] and not any(
                 self._contains_phrase_keywords(
                     normalized_text.split(),
                     phrase.split(),
                 )
-                for phrase in action["phrases"]
-                | action.get("intent_synonyms", set())
+                for phrase in intent_phrases
             ):
+                continue
+            evidence_score = self._local_intent_evidence_score(
+                query_words,
+                intent_phrases | {action["label"]},
+                weights,
+                non_decisive_words,
+            )
+            if evidence_score < self.MIN_LOCAL_INTENT_EVIDENCE_SCORE:
                 continue
             action_words = set(action["label"].split())
             semantic_action_words = {
@@ -1169,10 +1379,7 @@ class DCSActionExecutor:
                         ],
                         weights,
                     )
-                    for phrase in (
-                        action["phrases"]
-                        | action.get("intent_synonyms", set())
-                    )
+                    for phrase in intent_phrases
                 ),
                 default=0.0,
             )
@@ -1214,6 +1421,9 @@ class DCSActionExecutor:
             ):
                 score = min(1.0, score + 0.05)
             scores.append((score, action_id))
+
+        if not scores:
+            return None
 
         scores.sort(reverse=True)
         best_score, action_id = scores[0]
@@ -1303,7 +1513,11 @@ class DCSActionExecutor:
             and normalized_text[tid_range_match.end():].strip()
         ):
             return None
-        return action_id
+        self._log(
+            "[PARSER] Weighted menu intent is non-exact; deferring selection "
+            "to local intent inference."
+        )
+        return None
 
     def _resolve_explicit_submenu(self, text):
         normalized_text = self._normalize_menu_phrase(text)
@@ -1328,7 +1542,15 @@ class DCSActionExecutor:
                 word
                 for word in label_words
                 if not word.isdigit()
-                and word not in {"nm", "ft", "feet", "mile", "miles"}
+                and word not in {
+                    "feet",
+                    "ft",
+                    "menu",
+                    "mile",
+                    "miles",
+                    "nm",
+                    "switch",
+                }
             ]
             if not identifying_words:
                 continue
@@ -1336,6 +1558,47 @@ class DCSActionExecutor:
                 matches.append((action_id, action))
 
         if not matches:
+            return None
+
+        nested_candidates = self._retrieve_local_intent_candidates(
+            normalized_text
+        )
+        transcript_words = set(words)
+
+        def has_explicit_child_option(candidate, parent):
+            child_words = (
+                set(candidate["label"].split())
+                - set(parent["label"].split())
+            )
+            return bool(child_words) and all(
+                child_word in transcript_words
+                or (
+                    len(child_word) >= 4
+                    and any(
+                        len(transcript_word) >= 4
+                        and SequenceMatcher(
+                            None,
+                            child_word,
+                            transcript_word,
+                        ).ratio()
+                        >= self.MIN_LOCAL_INTENT_TOKEN_SIMILARITY
+                        for transcript_word in transcript_words
+                    )
+                )
+                for child_word in child_words
+            )
+
+        if any(
+            candidate["route"][:len(action["route"])] == action["route"]
+            and len(candidate["route"]) > len(action["route"])
+            and has_explicit_child_option(candidate, action)
+            for _candidate_id, candidate in nested_candidates
+            for _action_id, action in matches
+        ):
+            self._log(
+                "[PARSER] Explicit submenu and nested action evidence found; "
+                "deferring selection to local intent inference."
+            )
             return None
 
         deepest_route_length = max(
@@ -1403,6 +1666,58 @@ class DCSActionExecutor:
             if word not in {"and", "menu", "of", "switch", "the", "to"}
         }
         return len(intent_words) >= 2 and intent_words.issubset(transcript_words)
+
+    def _resolve_current_menu_option(self, text):
+        if (
+            self.current_menu_route is None
+            or self._normalize_menu_phrase(text).startswith("jester ")
+        ):
+            return None
+
+        normalized_text = self._normalize_menu_phrase(text)
+        normalized_text = re.sub(
+            r"\b(\d)\s+(\d{3})\b",
+            r"\1\2",
+            normalized_text,
+        )
+        query_words = set(normalized_text.split())
+        query_numbers = self._extract_numeric_values(normalized_text)
+        extra_words = (
+            self._local_intent_non_decisive_words()
+            | {"feet", "foot", "ft"}
+        )
+        matches = []
+        for action_id, action in self.menu_actions.items():
+            if (
+                action["route"][:-1] != self.current_menu_route
+                or action["type"]
+                not in {
+                    "leaf",
+                    "sub_wheel",
+                    "sequence_input_wheel",
+                    "dynamic_list",
+                }
+            ):
+                continue
+
+            label_words = set(action["label"].split())
+            if (
+                label_words
+                and label_words.issubset(query_words)
+                and query_words - label_words <= extra_words
+            ):
+                matches.append(action_id)
+                continue
+
+            action_numbers = self._extract_numeric_values(action["label"])
+            if (
+                action_numbers
+                and query_numbers == action_numbers
+                and query_words - query_numbers <= extra_words
+            ):
+                matches.append(action_id)
+
+        return matches[0] if len(matches) == 1 else None
 
     def _has_explicit_numbered_leaf_option(self, text, action):
         if action["type"] != "leaf":
@@ -1540,7 +1855,7 @@ class DCSActionExecutor:
         )
         if not candidates:
             return None
-        if not getattr(self, "enable_ollama_intent_fallback", True):
+        if not self._intent_model_allowed():
             self._log(
                 "[PARSER] Catapult intent fallback is disabled; "
                 "using exact command phrases only."
@@ -1666,7 +1981,7 @@ class DCSActionExecutor:
         return commands_by_id[action_id]
 
     def _resolve_menu_intent_with_llm(self, transcript):
-        if not getattr(self, "enable_ollama_intent_fallback", True):
+        if not self._intent_model_allowed():
             self._log(
                 "[PARSER] Ollama LLM intent fallback is disabled; "
                 "using built-in phrase matching only."
@@ -1775,6 +2090,9 @@ class DCSActionExecutor:
                         "its meaning. Synonyms are intended paraphrases, not uncertain hints. "
                         "If the command matches a synonym for exactly one retrieved action "
                         "and no other candidate fits, select its action_id. "
+                        "Never select a menu option unless its option label or a supported "
+                        "synonym is evidenced by the spoken words; mentioning a parent menu "
+                        "does not imply a child option. "
                         "Do not abstain just because the spoken wording differs from the menu "
                         "label; for example, 'drop tank' means the jettison action when that "
                         "action is the matching candidate. When a command requests a leaf "
@@ -1853,6 +2171,12 @@ class DCSActionExecutor:
                 )
                 return None
             action = self.menu_actions[action_id]
+            if not self._has_spoken_menu_option(text, action):
+                self._log(
+                    "[PARSER] Local intent suggestion rejected: the selected "
+                    "menu option was not spoken."
+                )
+                return None
             transcript_numbers = self._extract_numeric_values(text)
             action_label_numbers = self._extract_numeric_values(action["label"])
             model_selected_numbered_option = (
@@ -1903,6 +2227,138 @@ class DCSActionExecutor:
             self._log(f"[PARSER ERROR] Local intent parsing failed: {error}")
             return None
 
+    def _local_intent_non_decisive_words(self):
+        non_decisive_words = set(self.LOCAL_INTENT_NON_DECISIVE_WORDS)
+        non_decisive_words.update(
+            word
+            for prefixes in self.RECOGNITION_DOMAIN_PREFIXES.values()
+            for prefix in prefixes
+            for word in self._normalize_menu_phrase(prefix).split()
+            if not word.isdigit()
+        )
+        return non_decisive_words
+
+    def _has_spoken_menu_option(self, text, action):
+        parent_route = action["route"][:-1]
+        parent = next(
+            (
+                candidate
+                for candidate in self.menu_actions.values()
+                if candidate["route"] == parent_route
+            ),
+            None,
+        )
+        parent_words = (
+            set(parent["label"].split()) if parent is not None else set()
+        )
+        phrases = set(action.get("intent_synonyms", set()))
+        phrases.add(action["label"])
+        option_phrases = {
+            " ".join(
+                word
+                for word in self._normalize_menu_phrase(phrase).split()
+                if word not in parent_words
+            )
+            for phrase in phrases
+        }
+        option_phrases.discard("")
+        if not option_phrases:
+            return False
+
+        query_words = [
+            word
+            for word in self._normalize_menu_phrase(text).split()
+            if word not in parent_words
+        ]
+        return (
+            self._local_intent_evidence_score(
+                query_words,
+                option_phrases,
+                self._menu_intent_word_weights(),
+                self._local_intent_non_decisive_words(),
+                allow_token_similarity=True,
+            )
+            >= self.MIN_LOCAL_INTENT_EVIDENCE_SCORE
+        )
+
+    def _local_intent_evidence_score(
+        self,
+        query_words,
+        phrases,
+        weights,
+        non_decisive_words,
+        allow_token_similarity=False,
+    ):
+        evidence_query_words = [
+            word for word in query_words
+            if word not in non_decisive_words
+        ]
+        if not evidence_query_words:
+            return 0.0
+
+        evidence_phrase_words = []
+        for phrase in phrases:
+            phrase_words = [
+                word
+                for word in self._normalize_menu_phrase(phrase).split()
+                if word not in non_decisive_words
+            ]
+            if phrase_words:
+                evidence_phrase_words.append(phrase_words)
+        evidence_score = max(
+            (
+                self._weighted_intent_similarity(
+                    evidence_query_words,
+                    phrase_words,
+                    weights,
+                )
+                for phrase_words in evidence_phrase_words
+            ),
+            default=0.0,
+        )
+        if evidence_score >= self.MIN_LOCAL_INTENT_EVIDENCE_SCORE:
+            return evidence_score
+
+        for query_word in evidence_query_words:
+            if len(query_word) < 5:
+                continue
+            compound_matches = (
+                "".join(phrase_words[start:end])
+                for phrase_words in evidence_phrase_words
+                for start in range(len(phrase_words))
+                for end in range(
+                    start + 2,
+                    min(len(phrase_words), start + 3) + 1,
+                )
+            )
+            if any(
+                len(compound) >= 5
+                and SequenceMatcher(
+                    None,
+                    query_word,
+                    compound,
+                ).ratio()
+                >= self.MIN_LOCAL_INTENT_COMPOUND_SIMILARITY
+                for compound in compound_matches
+            ):
+                return self.MIN_LOCAL_INTENT_EVIDENCE_SCORE
+
+        if allow_token_similarity:
+            token_similarity = max(
+                (
+                    SequenceMatcher(None, query_word, phrase_word).ratio()
+                    for query_word in evidence_query_words
+                    for phrase_words in evidence_phrase_words
+                    for phrase_word in phrase_words
+                    if len(phrase_word) >= 4
+                    and query_word != phrase_word
+                ),
+                default=0.0,
+            )
+            if token_similarity >= self.MIN_LOCAL_INTENT_TOKEN_SIMILARITY:
+                return token_similarity
+        return evidence_score
+
     def _retrieve_local_intent_candidates(self, text):
         normalized_text = self._normalize_menu_phrase(text)
         if self._is_blocked_state_intent(normalized_text):
@@ -1925,6 +2381,13 @@ class DCSActionExecutor:
             return []
 
         weights = self._menu_intent_word_weights()
+        non_decisive_words = self._local_intent_non_decisive_words()
+        query_anchor_words = [
+            word
+            for word in query_words
+            if word not in non_decisive_words and word not in {"on", "off"}
+        ]
+        query_state_words = set(query_words) & {"on", "off"}
         ranked_actions = []
         for action_id, action in self.menu_actions.items():
             # Parent menus are navigation context, not executable semantic intents.
@@ -1941,6 +2404,59 @@ class DCSActionExecutor:
                 )
                 for phrase in intent_phrases
             ):
+                continue
+            action_phrase_words = {
+                word
+                for phrase in intent_phrases
+                for word in self._normalize_menu_phrase(phrase).split()
+            }
+            action_anchor_sequences = [
+                [
+                    word
+                    for word in self._normalize_menu_phrase(phrase).split()
+                    if word not in non_decisive_words
+                    and word not in {"on", "off"}
+                ]
+                for phrase in intent_phrases
+            ]
+            action_anchor_compounds = {
+                "".join(words[start:end])
+                for words in action_anchor_sequences
+                for start in range(len(words))
+                for end in range(start + 2, min(len(words), start + 3) + 1)
+            }
+            if not query_state_words.issubset(action_phrase_words):
+                continue
+            action_anchor_words = action_phrase_words - (
+                non_decisive_words | {"on", "off"}
+            )
+            has_anchor_match = any(
+                query_word == action_word
+                or (
+                    len(query_word) >= 4
+                    and len(action_word) >= 4
+                    and SequenceMatcher(
+                        None,
+                        query_word,
+                        action_word,
+                    ).ratio()
+                    >= self.MIN_LOCAL_INTENT_TOKEN_SIMILARITY
+                )
+                for query_word in query_anchor_words
+                for action_word in action_anchor_words
+            ) or any(
+                len(query_word) >= 5
+                and len(compound) >= 5
+                and SequenceMatcher(
+                    None,
+                    query_word,
+                    compound,
+                ).ratio()
+                >= self.MIN_LOCAL_INTENT_COMPOUND_SIMILARITY
+                for query_word in query_anchor_words
+                for compound in action_anchor_compounds
+            )
+            if query_anchor_words and not has_anchor_match:
                 continue
             scores = [
                 self._weighted_intent_similarity(
@@ -1960,8 +2476,18 @@ class DCSActionExecutor:
                     for phrase in action["intent_synonyms"]
                 )
             score = max(scores, default=0.0)
-            if score >= self.MIN_LOCAL_INTENT_RETRIEVAL_SCORE:
-                ranked_actions.append((score, action_id, action))
+            evidence_score = self._local_intent_evidence_score(
+                query_words,
+                intent_phrases | {action["label"]},
+                weights,
+                non_decisive_words,
+                allow_token_similarity=True,
+            )
+            if evidence_score < self.MIN_LOCAL_INTENT_EVIDENCE_SCORE:
+                continue
+            if score < self.MIN_LOCAL_INTENT_RETRIEVAL_SCORE:
+                score = evidence_score
+            ranked_actions.append((score, action_id, action))
 
         if not ranked_actions:
             return []
@@ -2034,11 +2560,10 @@ class DCSActionExecutor:
         target_key = self.dcs_keys.get(binding_key)
         if not target_key:
             self._log(
-                "[ACTION] -> TID range shortcut suppressed; bind the matching "
-                "Radar - Range command in DCS under the F-14 Pilot keyboard "
-                "controls."
+                "[ACTION] -> TID range pilot shortcut is unbound; falling "
+                "back to the Jester wheel menu."
             )
-            return True
+            return False
 
         self._log(
             f"[ACTION] -> Sending TID range using the pilot's keyboard binding "
@@ -2136,7 +2661,14 @@ class DCSActionExecutor:
                 except Exception as error:
                     self._log(f"[ERROR] Key release failed: {error}")
 
-    def execute_command(self, transcript: str, audio_samples=None):
+    def execute_command(
+        self,
+        transcript: str,
+        audio_samples=None,
+        *,
+        allow_intent_model=True,
+        record_unresolved=True,
+    ):
         started_at = time.perf_counter()
         self.last_command_diagnostics = {
             "selected_action_id": None,
@@ -2161,7 +2693,23 @@ class DCSActionExecutor:
         )
         control_text = re.sub(r"^jester\s+", "", normalized_command)
         previous_logs = getattr(self.command_log_context, "messages", None)
+        previous_intent_model_setting = getattr(
+            self.command_log_context,
+            "allow_intent_model",
+            None,
+        )
+        previous_unresolved_setting = getattr(
+            self.command_log_context,
+            "record_unresolved",
+            None,
+        )
         self.command_log_context.messages = command_logs
+        self.command_log_context.allow_intent_model = bool(
+            allow_intent_model
+        )
+        self.command_log_context.record_unresolved = bool(
+            record_unresolved
+        )
         try:
             with self.binding_lock:
                 previous_route = self.current_menu_route
@@ -2204,7 +2752,29 @@ class DCSActionExecutor:
                     del self.command_log_context.messages
                 else:
                     self.command_log_context.messages = previous_logs
+                if previous_intent_model_setting is None:
+                    del self.command_log_context.allow_intent_model
+                else:
+                    self.command_log_context.allow_intent_model = (
+                        previous_intent_model_setting
+                    )
+                if previous_unresolved_setting is None:
+                    del self.command_log_context.record_unresolved
+                else:
+                    self.command_log_context.record_unresolved = (
+                        previous_unresolved_setting
+                    )
         return command_logs
+
+    def _intent_model_allowed(self):
+        return (
+            getattr(self, "enable_ollama_intent_fallback", True)
+            and getattr(
+                self.command_log_context,
+                "allow_intent_model",
+                True,
+            )
+        )
 
     def _record_selected_action(self, action_id, resolution_method):
         diagnostics = getattr(self, "last_command_diagnostics", None)
@@ -2673,29 +3243,55 @@ class DCSActionExecutor:
             return
 
         self._log(f"[ACTION] -> No matching keystroke found for: \"{text}\"")
-        if self.on_unresolved is not None and audio_samples is not None:
-            try:
-                telemetry_state = (
-                    self.get_telemetry_summary_func()
-                    if self.get_telemetry_summary_func
-                    else None
-                )
-                metadata_path, audio_path = self.on_unresolved(
-                    transcript,
-                    text,
-                    audio_samples,
-                    16000,
-                    telemetry=telemetry_state,
-                )
-            except (OSError, ValueError, wave.Error) as error:
-                self._log(
-                    f"[PARSER ERROR] Unresolved command recording issue: {error}"
-                )
-            else:
-                self._log(
-                    f"[PARSER] Unresolved command recording saved: "
-                    f"{metadata_path} and {audio_path.name}."
-                )
+        if (
+            self.on_unresolved is not None
+            and audio_samples is not None
+            and getattr(
+                self.command_log_context,
+                "record_unresolved",
+                True,
+            )
+        ):
+            self.record_unresolved_command(
+                transcript,
+                audio_samples,
+                parser_text=text,
+            )
+
+    def record_unresolved_command(
+        self,
+        transcript,
+        audio_samples,
+        parser_text=None,
+    ):
+        if self.on_unresolved is None or audio_samples is None:
+            return
+        if parser_text is None:
+            parser_text = self._normalize_menu_phrase(
+                self._apply_voice_vocabulary(transcript)
+            )
+        try:
+            telemetry_state = (
+                self.get_telemetry_summary_func()
+                if self.get_telemetry_summary_func
+                else None
+            )
+            metadata_path, audio_path = self.on_unresolved(
+                transcript,
+                parser_text,
+                audio_samples,
+                16000,
+                telemetry=telemetry_state,
+            )
+        except (OSError, ValueError, wave.Error) as error:
+            self._log(
+                f"[PARSER ERROR] Unresolved command recording issue: {error}"
+            )
+        else:
+            self._log(
+                f"[PARSER] Unresolved command recording saved: "
+                f"{metadata_path} and {audio_path.name}."
+            )
 
     @staticmethod
     def _parse_manual_frequency(text):
