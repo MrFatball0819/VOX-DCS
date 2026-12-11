@@ -15,6 +15,9 @@ $arguments = @(
     "--zig",
     "--assume-yes-for-downloads",
     "--windows-console-mode=disable",
+    "--windows-file-version=1.4.0.0",
+    "--windows-product-version=1.4.0.0",
+    "--product-name=VOX-DCS v1.4.0-beta",
     "--output-dir=$outputDirectory",
     "--output-filename=VOX-DCS-Beta.exe",
     "--enable-plugin=tk-inter",
@@ -30,6 +33,8 @@ $arguments = @(
     "--include-package-data=ctranslate2",
     "--include-package=av",
     "--include-package-data=av",
+    "--include-package=sherpa_onnx",
+    "--include-package=sentencepiece",
     "--include-package=scipy",
     "--include-package-data=customtkinter",
     "--include-package-data=_sounddevice_data",
@@ -37,14 +42,48 @@ $arguments = @(
     (Join-Path $projectRoot "core\main.py")
 )
 
-& $python -c "import faster_whisper, ctranslate2" 2>$null
+& $python -c "import faster_whisper, ctranslate2, sherpa_onnx, sentencepiece, huggingface_hub" 2>$null
 if ($LASTEXITCODE -ne 0) {
-    throw "faster-whisper is required to build this version. Install it with: `"$python`" -m pip install -r `"$projectRoot\requirements-faster-whisper.txt`""
+    throw "ASR build dependencies are missing. Install requirements-faster-whisper.txt and requirements-sherpa-onnx.txt in $python."
 }
 
-& $python @arguments
+$zigCache = Join-Path $outputDirectory ("zig-cache-" + [guid]::NewGuid().ToString("N"))
+$previousZigGlobalCache = $env:ZIG_GLOBAL_CACHE_DIR
+$previousZigLocalCache = $env:ZIG_LOCAL_CACHE_DIR
+New-Item -ItemType Directory -Path $zigCache -Force | Out-Null
+try {
+    $env:ZIG_GLOBAL_CACHE_DIR = Join-Path $zigCache "global"
+    $env:ZIG_LOCAL_CACHE_DIR = Join-Path $zigCache "local"
+    & $python @arguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "Nuitka beta build failed with exit code $LASTEXITCODE."
+    }
+} finally {
+    $env:ZIG_GLOBAL_CACHE_DIR = $previousZigGlobalCache
+    $env:ZIG_LOCAL_CACHE_DIR = $previousZigLocalCache
+    Remove-Item -LiteralPath $zigCache -Recurse -Force
+}
+
+$verifyEmbeddedData = @'
+import mmap
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+checks = (
+    (root / "main.build" / "blobs" / "__constant.bin", root / "main.dist" / "main.dll"),
+    (root / "main.onefile-build" / "blobs" / "__payload.bin", root / "VOX-DCS-Beta.exe"),
+)
+for source, target in checks:
+    data = source.read_bytes()
+    with target.open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as image:
+        if image.find(data) < 0:
+            raise SystemExit(f"Build verification failed: {target} contains stale embedded data from {source}.")
+    print(f"Verified embedded data: {target}")
+'@
+$verifyEmbeddedData | & $python - $outputDirectory
 if ($LASTEXITCODE -ne 0) {
-    throw "Nuitka beta build failed with exit code $LASTEXITCODE."
+    throw "Nuitka beta build verification failed."
 }
 
 $exceptionsTemplate = Join-Path $projectRoot "core\voice_exceptions.json"

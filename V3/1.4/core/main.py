@@ -21,7 +21,10 @@ from dcs_monitor import DCSLifecycleMonitor
 from jester_voice import JesterVoiceEngine
 from jester_actions import DCSActionExecutor
 from jester_state import JesterStateEngine
-from failed_command_recorder import FailedCommandRecorder
+from failed_command_recorder import (
+    FailedCommandRecorder,
+    TrainingRecordingRecorder,
+)
 from recognition_data import RecognitionDataRecorder
 from ollama_manager import OllamaManager
 from dcs_binding_reader import load_f14_pilot_command_categories
@@ -30,6 +33,7 @@ CONFIG_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "VOX-DCS"
 CONFIG_FILE = CONFIG_DIR / "config.json"
 DEBUG_LOG_FILE = CONFIG_DIR / "debug.log"
 FAILED_COMMANDS_DIR = CONFIG_DIR / "unresolved_commands"
+TRAINING_RECORDINGS_DIR = CONFIG_DIR / "training_recordings"
 RECOGNITION_RESULTS_FILE = CONFIG_DIR / "transcription_results.jsonl"
 
 class JesterAssistantApp(F14JesterGUI):
@@ -41,9 +45,11 @@ class JesterAssistantApp(F14JesterGUI):
         self.use_whisper_prompt = True
         self.ollama_cpu_only = True
         self.cpu_inference_threads = 4
+        self.ollama_cpu_threads = 4
         self.start_ollama_with_app = False
         self.download_ollama_model = False
         self.enable_ollama_intent_fallback = True
+        self.record_training_audio = False
         self.enabled_pilot_command_categories = []
         self._ollama_runtime_settings = None
         self.microphone_device_index = None
@@ -73,9 +79,19 @@ class JesterAssistantApp(F14JesterGUI):
             self.download_ollama_model,
             self.cpu_inference_threads,
             self.enable_ollama_intent_fallback,
+            self.record_training_audio,
+            self.ollama_cpu_threads,
         )
+        if self.recognition_backend_migration_notice:
+            self.log_state(self.recognition_backend_migration_notice)
+            self.update_recognition_status(
+                self.recognition_backend_migration_notice, "orange"
+            )
         self.recognition_data_recorder = RecognitionDataRecorder(
             RECOGNITION_RESULTS_FILE
+        )
+        self.training_recording_recorder = TrainingRecordingRecorder(
+            TRAINING_RECORDINGS_DIR
         )
 
         # Direct callbacks - app_gui handles thread-safe dispatch via self.after inside its methods
@@ -89,7 +105,7 @@ class JesterAssistantApp(F14JesterGUI):
             on_unresolved=FailedCommandRecorder(FAILED_COMMANDS_DIR).record,
             get_telemetry_summary_func=self.state_engine.get_current_context_summary,
             ollama_cpu_only=self.ollama_cpu_only,
-            ollama_cpu_threads=self.cpu_inference_threads,
+            ollama_cpu_threads=self.ollama_cpu_threads,
             enable_ollama_intent_fallback=(
                 self.enable_ollama_intent_fallback
             ),
@@ -109,8 +125,18 @@ class JesterAssistantApp(F14JesterGUI):
 
         self.after(200, self.start_background_services)
 
+    def on_list_voice_corrections(self):
+        return self.action_executor.list_voice_corrections()
+
+    def on_save_voice_correction(self, recognized, intended):
+        self.action_executor.save_voice_correction(recognized, intended)
+
+    def on_delete_voice_correction(self, recognized):
+        self.action_executor.delete_voice_correction(recognized)
+
     def load_ics_config(self):
         """Loads saved ICS PTT and debug logging settings from config.json."""
+        self.recognition_backend_migration_notice = None
         try:
             data = {}
             if CONFIG_FILE.exists():
@@ -124,6 +150,19 @@ class JesterAssistantApp(F14JesterGUI):
                 "recognition_backend",
                 "faster_whisper_small_en",
             )
+            config_changed = False
+            if backend in (
+                "sherpa_onnx_sense_voice",
+                "sherpa_onnx_jester_experimental",
+            ):
+                self.recognition_backend_migration_notice = (
+                    f"[CONFIG] Removed ASR backend {backend!r}; switched to "
+                    "faster-whisper small.en (CPU)."
+                )
+                print(self.recognition_backend_migration_notice)
+                backend = "faster_whisper_small_en"
+                data["recognition_backend"] = backend
+                config_changed = True
             self.recognition_backend = (
                 backend
                 if isinstance(backend, str)
@@ -131,7 +170,9 @@ class JesterAssistantApp(F14JesterGUI):
                 in {
                     "whisper_small_en",
                     "faster_whisper_small_en",
-                    "nvidia_parakeet_0_6b_v2",
+                    "faster_whisper_medium_en",
+                    "sherpa_parakeet_v2_int8",
+                    "sherpa_onnx_jester_synthetic",
                 }
                 else "faster_whisper_small_en"
             )
@@ -143,14 +184,15 @@ class JesterAssistantApp(F14JesterGUI):
                     self.recognition_backend = "faster_whisper_small_en"
                     data["recognition_backend"] = self.recognition_backend
                 data["faster_whisper_cuda_migration_done"] = True
-                if CONFIG_FILE.exists():
-                    with open(CONFIG_FILE, "w", encoding="utf-8") as config_file:
-                        json.dump(data, config_file, indent=2)
+                config_changed = True
                 if migrate_cpu_whisper:
                     print(
                         "[CONFIG] Migrated CPU Whisper selection to "
                         "faster-whisper with CUDA detection and CPU fallback."
                     )
+            if config_changed and CONFIG_FILE.exists():
+                with open(CONFIG_FILE, "w", encoding="utf-8") as config_file:
+                    json.dump(data, config_file, indent=2)
             self.use_whisper_prompt = (
                 data.get("use_whisper_prompt", True) is True
             )
@@ -168,6 +210,21 @@ class JesterAssistantApp(F14JesterGUI):
                     "[CONFIG] Invalid CPU inference thread limit; "
                     "using 4 threads."
                 )
+            ollama_cpu_threads = data.get(
+                "ollama_cpu_threads", self.cpu_inference_threads
+            )
+            if (
+                isinstance(ollama_cpu_threads, int)
+                and not isinstance(ollama_cpu_threads, bool)
+                and ollama_cpu_threads in {2, 4, 6, 8}
+            ):
+                self.ollama_cpu_threads = ollama_cpu_threads
+            else:
+                self.ollama_cpu_threads = self.cpu_inference_threads
+                print(
+                    "[CONFIG] Invalid Ollama CPU thread limit; "
+                    f"using {self.ollama_cpu_threads} threads."
+                )
             self.start_ollama_with_app = (
                 data.get("start_ollama_with_app", False) is True
             )
@@ -176,6 +233,9 @@ class JesterAssistantApp(F14JesterGUI):
             )
             self.enable_ollama_intent_fallback = (
                 data.get("enable_ollama_intent_fallback", True) is True
+            )
+            self.record_training_audio = (
+                data.get("record_training_audio", False) is True
             )
             pilot_categories = data.get(
                 "enabled_pilot_command_categories",
@@ -271,11 +331,13 @@ class JesterAssistantApp(F14JesterGUI):
             data["use_whisper_prompt"] = self.use_whisper_prompt
             data["ollama_cpu_only"] = self.ollama_cpu_only
             data["cpu_inference_threads"] = self.cpu_inference_threads
+            data["ollama_cpu_threads"] = self.ollama_cpu_threads
             data["start_ollama_with_app"] = self.start_ollama_with_app
             data["download_ollama_model"] = self.download_ollama_model
             data["enable_ollama_intent_fallback"] = (
                 self.enable_ollama_intent_fallback
             )
+            data["record_training_audio"] = self.record_training_audio
             data["enabled_pilot_command_categories"] = (
                 self.enabled_pilot_command_categories
             )
@@ -356,7 +418,7 @@ class JesterAssistantApp(F14JesterGUI):
             and self.enable_ollama_intent_fallback,
             DCSActionExecutor.INTENT_MODEL,
             self.ollama_cpu_only,
-            self.cpu_inference_threads,
+            self.ollama_cpu_threads,
         )
         if settings == self._ollama_runtime_settings:
             return
@@ -371,13 +433,21 @@ class JesterAssistantApp(F14JesterGUI):
         start_ollama_with_app,
         download_ollama_model,
         cpu_inference_threads=4,
+        enable_ollama_intent_fallback=True,
+        record_training_audio=False,
+        ollama_cpu_threads=4,
     ):
         self.recognition_backend = backend
         self.use_whisper_prompt = use_whisper_prompt
         self.ollama_cpu_only = ollama_cpu_only
         self.cpu_inference_threads = cpu_inference_threads
+        self.ollama_cpu_threads = ollama_cpu_threads
         self.start_ollama_with_app = start_ollama_with_app
         self.download_ollama_model = download_ollama_model
+        self.enable_ollama_intent_fallback = (
+            bool(enable_ollama_intent_fallback)
+        )
+        self.record_training_audio = bool(record_training_audio)
         self.save_ics_config()
         voice_engine = getattr(self, "voice_engine", None)
         if voice_engine is not None:
@@ -390,7 +460,7 @@ class JesterAssistantApp(F14JesterGUI):
         if action_executor is not None:
             action_executor.update_ollama_cpu_only(
                 ollama_cpu_only,
-                cpu_inference_threads,
+                ollama_cpu_threads,
             )
         self._apply_ollama_runtime_settings()
 
@@ -401,6 +471,14 @@ class JesterAssistantApp(F14JesterGUI):
         if action_executor is not None:
             action_executor.update_llm_intent_fallback(enabled)
         self._apply_ollama_runtime_settings()
+
+    def on_training_recordings_changed(self, enabled):
+        self.record_training_audio = bool(enabled)
+        self.save_ics_config()
+        self.log_state(
+            "[VOICE] Recording all voice samples for ASR training "
+            f"is {'enabled' if enabled else 'disabled'}."
+        )
 
     def on_pilot_command_categories_changed(self, categories):
         self.enabled_pilot_command_categories = sorted(
@@ -672,6 +750,45 @@ class JesterAssistantApp(F14JesterGUI):
                 action_logs,
                 command_diagnostics,
             )
+            if (
+                getattr(self, "record_training_audio", False)
+                and audio_samples is not None
+            ):
+                selected_action_id = (
+                    command_diagnostics.get("selected_action_id")
+                    if isinstance(command_diagnostics, dict)
+                    else None
+                )
+                outcome = (
+                    "success"
+                    if selected_action_id is not None
+                    else "failure"
+                )
+                try:
+                    _, wav_path = (
+                        self.training_recording_recorder.record(
+                            outcome=outcome,
+                            transcript=transcript,
+                            parser_text=parser_text,
+                            audio_samples=audio_samples,
+                            sample_rate=recognition_metadata.get(
+                                "sample_rate",
+                                16000,
+                            ),
+                            recognition_metadata=recognition_metadata,
+                            telemetry=self.state_engine
+                            .get_current_context_summary(),
+                        )
+                    )
+                    self.log_state(
+                        f"[VOICE TRAINING] Recorded {outcome} sample: "
+                        f"{wav_path}"
+                    )
+                except (OSError, TypeError, ValueError) as error:
+                    self.log_state(
+                        "[VOICE TRAINING ERROR] Could not save ASR "
+                        f"training recording: {error}"
+                    )
             return
 
         transcript_prefix = "[Jester Voice] You said:"

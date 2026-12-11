@@ -86,6 +86,7 @@ class VoiceRetryRoutingTests(unittest.TestCase):
         )
         app.voice_engine = FakeVoiceEngine(retry_transcript)
         app.log_state = lambda _message: None
+        app.record_training_audio = False
         app.recognition_results = []
         app._record_recognition_result = (
             lambda *args: app.recognition_results.append(args)

@@ -35,10 +35,22 @@ def main():
             model = model.to(torch.device(device))
         send_response({"type": "ready", "device": device})
     except Exception as error:
+        error_message = str(error)
+        if "sentencepiece" in error_message.lower():
+            error_message = (
+                "Missing optional dependency 'sentencepiece'. Install it in "
+                "the Parakeet worker environment with "
+                "'python -m pip install sentencepiece'."
+            )
+        elif "nemo" in error_message.lower():
+            error_message = (
+                "NeMo ASR could not be loaded. Verify the separate Parakeet "
+                "Python environment and NeMo 3.0.0 installation."
+            )
         send_response(
             {
                 "type": "startup_error",
-                "error": f"{error}\n{traceback.format_exc()}",
+                "error": f"{error_message}\n{traceback.format_exc()}",
             }
         )
         return 1

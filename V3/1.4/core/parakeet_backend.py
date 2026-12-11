@@ -39,6 +39,7 @@ class ParakeetBackend:
         self._running_cpu_inference_threads = None
         self.responses = queue.Queue()
         self.request_lock = threading.Lock()
+        self._stderr_lines = []
 
     def set_cpu_inference_threads(self, cpu_inference_threads):
         if (
@@ -90,8 +91,10 @@ class ParakeetBackend:
         if not worker_python.is_file():
             raise FileNotFoundError(
                 "Parakeet Python environment not found. Set "
-                "VOX_DCS_PARAKEET_PYTHON or install the development NeMo "
-                f"environment at {worker_python}."
+                "VOX_DCS_PARAKEET_PYTHON to the worker environment's "
+                "python.exe, or install it at "
+                f"{worker_python}. NVIDIA Parakeet requires the separate "
+                "NeMo environment; Whisper and Sherpa remain available."
             )
 
         from resource_paths import get_application_resource_root
@@ -109,6 +112,7 @@ class ParakeetBackend:
         worker_env["VOX_DCS_CPU_INFERENCE_THREADS"] = str(
             self.cpu_inference_threads
         )
+        self._stderr_lines = []
         self.process = subprocess.Popen(
             [str(worker_python), "-u", str(worker_script)],
             env=worker_env,
@@ -136,6 +140,8 @@ class ParakeetBackend:
             raise
         if response.get("type") != "ready":
             error = response.get("error", "Unexpected worker startup response.")
+            if not error and self._stderr_lines:
+                error = " ".join(self._stderr_lines[-5:])
             self.stop()
             raise RuntimeError(f"Parakeet worker failed to start: {error}")
         self.device = response.get("device")
@@ -171,6 +177,7 @@ class ParakeetBackend:
         for raw_line in iter(process.stderr.readline, b""):
             line = raw_line.decode("utf-8", errors="replace").strip()
             if line:
+                self._stderr_lines.append(line)
                 self._log(f"[Parakeet] {line}")
 
     def transcribe(self, audio, sample_rate):

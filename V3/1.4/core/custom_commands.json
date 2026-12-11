@@ -16,6 +16,7 @@
       "display_name": "Catapult Salute",
       "type": "key_press",
       "intent_synonyms": [
+        "salute",
         "catapult salute",
         "salute for catapult launch",
         "salute to launch"

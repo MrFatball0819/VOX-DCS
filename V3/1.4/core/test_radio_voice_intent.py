@@ -1,4 +1,6 @@
 import json
+import io
+import tempfile
 import unittest
 from pathlib import Path
 from threading import RLock, local
@@ -284,6 +286,33 @@ class RadioVoiceIntentTests(unittest.TestCase):
             logs,
         )
 
+    def test_salute_alias_uses_configured_binding_without_inference(self):
+        self.executor.aircraft_model = "F-14B"
+        self.executor.pilot_command_bindings_available = True
+        self.executor.pilot_command_definitions = {
+            "catapult salute": {
+                "key": "lshift+j",
+            }
+        }
+        sent_keys = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+
+        with patch("jester_actions.urllib.request.urlopen") as urlopen:
+            for enabled in (False, True):
+                with self.subTest(llm_enabled=enabled):
+                    self.executor.update_llm_intent_fallback(enabled)
+                    self.executor.execute_command("salute", allow_intent_model=False)
+                    self.assertEqual(
+                        self.executor.last_command_diagnostics["selected_action_id"],
+                        "carrier.catapult_salute",
+                    )
+                    self.assertEqual(
+                        self.executor.last_command_diagnostics["resolution_method"],
+                        "custom_command_phrase",
+                    )
+        self.assertEqual(sent_keys, ["lshift+j", "lshift+j"])
+        urlopen.assert_not_called()
+
     def test_catapult_commands_send_their_configured_key_presses(self):
         self.executor.aircraft_model = "F-14A"
         sent_keys = []
@@ -560,6 +589,129 @@ class RadioVoiceIntentTests(unittest.TestCase):
         )
         self.assertIsNone(self.executor.current_menu_route)
 
+    def test_inferred_dynamic_inputs_stop_at_the_input_menu(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        for transcript, action_id, route in (
+            ("Jester data link set host hawkeye", "radio.datalink.set_host", [7, 3]),
+            ("Jester data link set host 7", "radio.datalink.set_host", [7, 3]),
+            ("Jester set tacan channel 74", "navigation.tacan.select_channel", [5, 5, 2]),
+        ):
+            with self.subTest(transcript=transcript):
+                sent = []
+                self.executor.send_dcs_key = lambda key: sent.append(key) or True
+                self.executor.current_menu_route = None
+                response = io.BytesIO(json.dumps({
+                    "message": {"content": json.dumps({"action_id": action_id})}
+                }).encode())
+                with patch("jester_actions.time.sleep"), patch(
+                    "jester_actions.urllib.request.urlopen", return_value=response
+                ):
+                    self.executor.execute_command(transcript)
+                self.assertEqual(self.executor.current_menu_route, route)
+                self.assertEqual(
+                    sent, ["CLOSE", "MENU", "MENU"] + [f"SLOT_{n}" for n in route]
+                )
+
+    def test_negated_and_conflicting_menu_requests_send_no_keys(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        for transcript in (
+            "Jester do not drop tank",
+            "Jester don't drop tank",
+            "Jester data link mode on and off",
+            "Jester radar target size small and large",
+            "Jester turn radar off",
+            "Jester tid range 50 100",
+            "Jester tid range 40",
+        ):
+            with self.subTest(transcript=transcript):
+                sent = []
+                self.executor.send_dcs_key = lambda key: sent.append(key) or True
+                self.executor.current_menu_route = None
+                with patch("jester_actions.time.sleep"), patch(
+                    "jester_actions.urllib.request.urlopen",
+                    return_value=io.BytesIO(
+                        b'{"message":{"content":"{\\"action_id\\":null}"}}'
+                    ),
+                ):
+                    self.executor.execute_command(transcript)
+                self.assertEqual(sent, [])
+
+    def test_llm_cannot_invent_or_reverse_menu_values(self):
+        cases = (
+            ("Jester change tid range to 40", "radar.tid_range.50_nm"),
+            ("Jester change tid range", "radar.tid_range.50_nm"),
+            ("Jester data link mode", "radio.datalink.mode_off"),
+            ("Jester data link mode on", "radio.datalink.mode_off"),
+            ("Jester turn radar off", "utility.crew_contract.active_toggle"),
+            ("Jester radar target size small and large", "radar.settings.target_size.small"),
+        )
+        for transcript, action_id in cases:
+            with self.subTest(transcript=transcript):
+                action = self.executor.menu_actions[action_id]
+                response = io.BytesIO(json.dumps({
+                    "message": {"content": json.dumps({"action_id": action_id})}
+                }).encode())
+                with patch.object(
+                    self.executor, "_retrieve_local_intent_candidates",
+                    return_value=[(action_id, action)],
+                ), patch("jester_actions.urllib.request.urlopen", return_value=response):
+                    self.assertIsNone(self.executor._resolve_menu_intent_with_llm(transcript))
+
+    def test_inferred_radar_range_requires_and_uses_spoken_value(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {"tid_range_50": "RANGE_50"}
+        sent = []
+        self.executor.send_dcs_key = lambda key: sent.append(key) or True
+        response = io.BytesIO(json.dumps({
+            "message": {"content": json.dumps({"action_id": "radar.tid_range.50_nm"})}
+        }).encode())
+        with patch("jester_actions.urllib.request.urlopen", return_value=response):
+            self.executor.execute_command("Jester change the radar range to fifty")
+        self.assertEqual(sent, ["RANGE_50"])
+        self.assertEqual(
+            self.executor.last_command_diagnostics["resolution_method"],
+            "local_intent_model",
+        )
+
+    def test_input_inference_abstention_keeps_explicit_parent_menu(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        for enabled, allow_attempt in ((True, True), (False, True), (True, False)):
+            with self.subTest(enabled=enabled, allow_attempt=allow_attempt):
+                self.executor.update_llm_intent_fallback(enabled)
+                self.executor.current_menu_route = None
+                sent = []
+                self.executor.send_dcs_key = lambda key: sent.append(key) or True
+                response = io.BytesIO(
+                    b'{"message":{"content":"{\\"action_id\\":null}"}}'
+                )
+                with patch("jester_actions.time.sleep"), patch(
+                    "jester_actions.urllib.request.urlopen", return_value=response
+                ) as urlopen:
+                    self.executor.execute_command(
+                        "Jester set tacan channel 74",
+                        allow_intent_model=allow_attempt,
+                    )
+                self.assertEqual(self.executor.current_menu_route, [5, 5])
+                self.assertEqual(
+                    sent, ["CLOSE", "MENU", "MENU", "SLOT_5", "SLOT_5"]
+                )
+                self.assertEqual(urlopen.called, enabled and allow_attempt)
+
     def test_eject_off_does_not_match_generic_off_actions(self):
         for transcript in (
             "Jester set eject off",
@@ -600,6 +752,7 @@ class RadioVoiceIntentTests(unittest.TestCase):
             "[PARSER] Transcript contained no command words; ignored.",
             logs,
         )
+
 
     def test_menu_interaction_timeout_resets_and_exits_menu(self):
         created_timers = []
@@ -688,6 +841,39 @@ class RadioVoiceIntentTests(unittest.TestCase):
         self.assertIn("navigation.select_destination.wpt1", candidate_ids)
         self.assertNotIn("radar.air_to_air", candidate_ids)
         self.assertNotIn("radar.tid.expand", candidate_ids)
+
+    def test_spoken_waypoint_selects_only_the_active_menu_option(self):
+        routes = {
+            (5, 1): "navigation.select_destination",
+            (5, 2): "navigation.restore_mission",
+            (5, 3): "navigation.manual_enter",
+            (5, 4): "navigation.map",
+        }
+        for route, action_prefix in routes.items():
+            self.executor.current_menu_route = list(route)
+            for number, spoken in ((1, "one"), (2, "two"), (3, "three")):
+                for phrase in (f"waypoint {spoken}", f"navigation way point {spoken}"):
+                    with self.subTest(route=route, phrase=phrase):
+                        self.assertEqual(
+                            self.executor._resolve_menu_action(phrase),
+                            f"{action_prefix}.wpt{number}",
+                        )
+
+    def test_waypoint_from_root_does_not_choose_a_wpt_action_directly(self):
+        self.assertIsNone(
+            self.executor._resolve_menu_action("navigation waypoint one")
+        )
+        self.executor.current_menu_route = [5, 1]
+        for phrase in (
+            "jester waypoint one",
+            "waypoint four",
+            "waypoint one two",
+            "weight point one",
+        ):
+            with self.subTest(phrase=phrase):
+                self.assertIsNone(
+                    self.executor._resolve_current_menu_option(phrase)
+                )
 
     def test_numbered_destination_request_does_not_stop_at_parent_menu(self):
         transcript = "jester navigation set destination waypoint 1"
@@ -1622,6 +1808,99 @@ class RadioVoiceIntentTests(unittest.TestCase):
             self.executor._apply_voice_vocabulary("Jester, hot LWS"),
             "jester hot rws",
         )
+
+    def test_full_transcript_voice_correction_does_not_match_near_miss(self):
+        self.executor.voice_vocabulary = {
+            "jester drop thanks": "jester drop tanks",
+        }
+        self.assertEqual(
+            self.executor._apply_voice_vocabulary("Jester, drop thanks"),
+            "jester drop tanks",
+        )
+        self.assertEqual(
+            self.executor._apply_voice_vocabulary("Jester, drop thank"),
+            "jester drop thank",
+        )
+
+    def test_voice_correction_editor_saves_updates_and_removes_immediately(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "voice_exceptions.json"
+            original = {
+                "_comment": "Keep this metadata",
+                "words": {"radar": ["read the", "reader"], "unused": []},
+            }
+            path.write_text(json.dumps(original), encoding="utf-8")
+            self.executor.voice_exceptions_path = path
+            self.executor.voice_vocabulary = self.executor._load_voice_vocabulary()
+
+            self.executor.save_voice_correction("Seller autonounce", "select ordnance")
+            self.assertEqual(
+                self.executor._apply_voice_vocabulary("air to ground seller autonounce"),
+                "air to ground select ordnance",
+            )
+            data = json.loads(path.read_text(encoding="utf-8"))
+            self.assertEqual(data["_comment"], original["_comment"])
+            self.assertEqual(data["words"]["radar"], ["read the", "reader"])
+            self.assertEqual(data["words"]["unused"], [])
+            self.assertIn(
+                ("Seller autonounce", "select ordnance"),
+                self.executor.list_voice_corrections(),
+            )
+
+            self.executor.save_voice_correction("seller autonounce", "select weapons")
+            self.assertEqual(
+                self.executor._apply_voice_vocabulary("seller autonounce"),
+                "select weapons",
+            )
+            self.assertEqual(
+                self.executor._load_voice_vocabulary()["seller autonounce"],
+                "select weapons",
+            )
+            self.executor.delete_voice_correction("SELLER AUTONOUNCE")
+            self.assertEqual(
+                self.executor._apply_voice_vocabulary("seller autonounce"),
+                "seller autonounce",
+            )
+            self.assertNotIn("select weapons", json.loads(
+                path.read_text(encoding="utf-8")
+            )["words"])
+
+    def test_voice_correction_editor_rejects_bad_input_without_changes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "voice_exceptions.json"
+            path.write_text('{"words": {"radar": ["read the"]}}', encoding="utf-8")
+            self.executor.voice_exceptions_path = path
+            self.executor.voice_vocabulary = self.executor._load_voice_vocabulary()
+            before = path.read_text(encoding="utf-8")
+            for recognized, intended in (("", "radar"), ("read the", ""), ("RADAR", "radar")):
+                with self.subTest(recognized=recognized, intended=intended):
+                    with self.assertRaises(ValueError):
+                        self.executor.save_voice_correction(recognized, intended)
+            with self.assertRaisesRegex(ValueError, "not found"):
+                self.executor.delete_voice_correction("not present")
+            self.assertEqual(path.read_text(encoding="utf-8"), before)
+            self.assertEqual(self.executor._apply_voice_vocabulary("read the"), "radar")
+
+            with patch("jester_actions.os.replace", side_effect=OSError("disk error")):
+                with self.assertRaisesRegex(OSError, "disk error"):
+                    self.executor.save_voice_correction("seller", "select")
+            self.assertEqual(path.read_text(encoding="utf-8"), before)
+            self.assertEqual(self.executor._apply_voice_vocabulary("seller"), "seller")
+            self.assertEqual(list(Path(directory).glob("*.tmp")), [])
+
+    def test_voice_correction_editor_never_overwrites_invalid_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "voice_exceptions.json"
+            self.executor.voice_exceptions_path = path
+            for invalid in (
+                "{not json",
+                '{"words": {"radar": ["read the"], "jester": ["READ THE"]}}',
+            ):
+                with self.subTest(invalid=invalid):
+                    path.write_text(invalid, encoding="utf-8")
+                    with self.assertRaises(ValueError):
+                        self.executor.save_voice_correction("seller", "select")
+                    self.assertEqual(path.read_text(encoding="utf-8"), invalid)
 
     def test_ambiguous_t_t_transcript_does_not_select_tacan_mode(self):
         self.executor.wheel_mapping_supported = True

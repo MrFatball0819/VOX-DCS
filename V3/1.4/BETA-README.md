@@ -1,4 +1,4 @@
-# VOX-DCS Beta (2026-10-12)
+# VOX-DCS v1.4.0-beta
 
 This is a limited beta build for supervised testing with the DCS F-14A/B.
 `VOX-DCS-Beta.exe` is a single-file Windows application with compiled
@@ -11,6 +11,8 @@ exporter as described below, then launch the EXE directly.
 ## Requirements on the tester's PC
 
 - Windows 10/11 64-bit, DCS World, and an F-14A or standard F-14B module.
+- Microsoft Visual C++ Redistributable for Visual Studio 2015–2022 (x64), if
+  it is not already installed.
 - A normal DCS Saved Games profile named `DCS` or `DCS.openbeta`; those are
   the profiles currently detected automatically for pilot keyboard diffs.
 - A microphone and a working input device for the ICS/PTT binding configured
@@ -60,10 +62,17 @@ transcription; compare the added accuracy with the machine's response time
 during testing.
 
 Use the configured ICS/PTT binding as the command boundary: hold it while
-speaking one command, then release to submit that recording. Pauses while
-holding PTT do not split the audio into separate commands. Transcription
-remains sequential, so later recordings may wait in the queue; an open-menu
-timeout is suspended while PTT is held or voice work is queued or processing.
+speaking one command, then release. The microphone continues recording for
+2 seconds after release for OpenAI Whisper and Sherpa-ONNX Jester Synthetic
+before the recording is submitted for transcription. This adds at least 2 seconds of response
+latency and includes any nearby speech or sounds during that time.
+Faster-whisper and experimental Parakeet submit immediately on release, so keep PTT held until you
+finish speaking. Pressing PTT again during a tail submits
+the previous recording early and starts a separate command. Pauses while holding
+PTT do not split the audio into separate commands. Transcription remains
+sequential, so later recordings may wait in the queue; an open-menu timeout is
+suspended while PTT is held, the tail is recording, or voice work is queued
+or processing.
 Recordings below the -45 dBFS whole-recording RMS threshold are skipped before
 transcription. Quiet speech or a short command surrounded by a long pause may
 also fall below it, while microphone or game audio above it can still be
@@ -71,29 +80,71 @@ recognized as speech. Microphone boost affects the level used by this check.
 
 ## Development ASR comparison
 
-The **Voice Recognition** tab defaults to OpenAI Whisper `small.en` and its
-vocabulary prompt. The Transcription backend menu can select Whisper or NVIDIA
-Parakeet TDT 0.6B V2; when Whisper is selected, **Use faster-whisper** switches
-between OpenAI Whisper and faster-whisper with the same `small.en` model.
+The **Voice Recognition** tab offers Whisper `small.en`, **faster-whisper
+medium.en (CPU)**, **Parakeet TDT V2 INT8 (experimental)**, and **Sherpa-ONNX
+Jester Synthetic (experimental)**. When Whisper is selected, **Use faster-whisper**
+switches between OpenAI Whisper and faster-whisper with the same `small.en`
+model. Select **faster-whisper medium.en (CPU)** separately to try the larger
+English model; it may be substantially slower and use more memory than small,
+and is downloaded on first use if not already cached.
 All speech-recognition backends are forced to CPU; faster-whisper uses int8.
 The vocabulary prompt applies to either Whisper implementation. The selected
 backend, prompt preference, and thread limit are saved in
 `%LOCALAPPDATA%\VOX-DCS\config.json`. This is a development comparison, not a
 claim that either Whisper implementation is more accurate.
 
-Building this version requires faster-whisper in the build Python environment.
-Install it with
-`python -m pip install -r requirements-faster-whisper.txt` before running
-`Build-Beta.ps1`. faster-whisper uses CTranslate2 with CPU int8 inference. The
+Experimental Parakeet runs on CPU and downloads its pinned INT8 model from
+Hugging Face on first use. Source runs require `requirements-sherpa-onnx.txt`
+installed in the app environment. It uses static domain hotwords at a 1.5
+boost; it does not use active-menu hints, phonetic boosts, or automatic
+fuzzy corrections. Test it under supervision: recognition or subsequent command
+matching may be wrong. The voice-correction editor applies to all backends,
+including faster-whisper, so changes there are not isolated to Parakeet.
+
+The Jester Synthetic option is also opt-in and does not replace the other
+models. For source runs, install `requirements-sherpa-onnx.txt` in the app's
+Python environment. Place the synthetic candidate's `encoder.onnx`, `decoder.onnx`,
+`joiner.onnx`, `tokens.txt`, and matching `bpe.model` in
+`%LOCALAPPDATA%\VOX-DCS\asr-sherpa\sherpa-onnx-jester-synthetic-experimental`.
+It uses static and active-menu hotwords;
+the additional shortlist used in offline experiments is not enabled. Missing
+files produce an error rather than a fallback or download. The model was trained
+on synthetic speech, not the user's recorded voice, and is not bundled.
+Its small real-speaker evaluation does not establish reliable command execution;
+test with supervision before relying on it.
+
+Previously saved Streaming Zipformer or Jester Wheel selections migrate to
+faster-whisper small.en (CPU), with a notice in the activity log.
+
+The source tree also includes experimental full-wheel ASR tools under
+`tools/`: `asr_wheel_inventory.py` exports parser-recognized wheel phrases,
+`asr_wheel_corpus.py` generates local Piper recordings with separate training
+and test voices, `asr_wheel_train.py` fine-tunes a separate Icefall
+checkpoint, and `asr_wheel_evaluate.py` compares held-out transcripts.
+Run each tool with `--help` for its inputs. These tools require a separate
+training environment and do not replace the application's model. Their
+synthetic 1.5-second silence tail is not the same as the live microphone tail.
+The inventory does not enumerate arbitrary dynamic frequencies or codes.
+Synthetic-only results do not establish accuracy on real speakers, microphones
+or cockpit noise, or measure false actions. Check the licenses and attribution
+of all source voice models before distributing any derived data or model.
+
+Building this version requires faster-whisper and the Sherpa-ONNX dependencies
+in the build Python environment. Install both
+`requirements-faster-whisper.txt` and `requirements-sherpa-onnx.txt` before
+running `Build-Beta.ps1`. The build isolates the Zig cache and verifies the
+embedded application data to prevent stale executables. faster-whisper uses
+CTranslate2 with CPU int8 inference. The
 application explicitly places every speech-recognition model on the CPU and
 does not select CUDA for ASR.
 
-The CPU inference thread limit can be set to 2, 4, 6, or 8; it applies to
-Ollama and ASR. The default is 4 to leave more CPU capacity for DCS; this is a
-thread limit, not a CPU reservation or guarantee against stuttering. ASR
-thread changes take effect before the next transcription; a loaded
-faster-whisper or Parakeet model is reloaded with the new limit when next used.
-Ollama uses the updated limit on its next request. The Configuration tab also
+The Voice Recognition tab has separate ASR and Ollama CPU thread limits,
+each settable to 2, 4, 6, or 8. Both default to 4; existing configurations
+retain their previous shared limit for both. These are separate inference
+settings, not a combined CPU reservation or a guarantee against stuttering.
+ASR thread changes take effect before the next transcription; a loaded
+faster-whisper or Sherpa model is reloaded with the new limit when next used.
+CPU-only Ollama uses its updated limit on its next request. The Configuration tab also
 lets you choose an input microphone instead of following Windows' changing
 default device. Microphone selection is saved in the same config file and takes
 effect immediately. VOX-DCS keeps monitoring and retries if the selected
@@ -123,16 +174,6 @@ VOX-DCS. Changing **Download intent model if missing** also applies
 immediately. Closing the app terminates any owned Ollama process tree,
 including its `llama-server` children. An Ollama server already running
 independently is not terminated.
-
-Parakeet runs in a separate Python environment because its NeMo dependencies
-are not part of the app's Python 3.13 runtime. It is explicitly forced to CPU
-even when that environment has CUDA-enabled PyTorch. The benchmarked setup uses
-Python 3.11, NeMo 3.0.0, and CUDA-enabled PyTorch. Set
-`VOX_DCS_PARAKEET_PYTHON` to that environment's `python.exe`, or install it at
-`%LOCALAPPDATA%\VOX-DCS\asr-bench-parakeet\Scripts\python.exe`. The Parakeet
-model is downloaded by NeMo on first use. If the configured environment is
-missing or cannot load the model, the app reports the error; Whisper remains
-available by switching back in the tab.
 
 Each transcription attempt, including empty transcripts and transcription
 errors, is appended as one JSON object per line to
@@ -184,6 +225,19 @@ candidate, while “restore waypoint 1” and “manually enter waypoint 1” re
 different actions. “Waypoint 1” alone remains ambiguous when multiple paths
 offer that option.
 
+The existing Ollama inference toggle controls the fallback; deterministic
+commands are attempted first. Model suggestions are checked against the
+transcript and available menu actions before execution. Negated or conflicting
+menu requests are suppressed, and numbered options and explicit on/off states
+must agree with the spoken transcript. This cannot detect an ASR transcript
+that contains the wrong value, and semantic interpretation can still be wrong.
+
+For dynamic lists or input wheels without a verified value-entry handler, an
+inferred request can open the input menu but does not choose a list item or
+enter a value. For example, “Data Link set host Hawkeye” leaves the host list
+open for the pilot. Existing explicit frequency and coordinate handlers remain
+separate.
+
 ### Keeping menu state synchronized
 
 VOX-DCS tracks the menu route as it sends voice-command key presses. When a
@@ -232,8 +286,9 @@ recovery path.
 
 ### Catapult commands
 
-In the F-14A/B, say "catapult hook up" to send `U`, or "catapult salute" to
-send `Left Shift+U`. These are separate one-shot commands, not a toggle.
+In the F-14A/B, say "catapult hook up" to send `U`, or "catapult salute"
+or "salute" to send `Left Shift+U`. These are separate one-shot commands,
+not a toggle; "salute" is an exact alias and does not require Ollama.
 VOX-DCS uses the active F-14 keyboard binding when it can read it from DCS;
 if DCS keyboard defaults cannot be read, it falls back to the bindings in
 `core/custom_commands.json`. If the DCS profile explicitly unbinds a catapult
@@ -285,20 +340,26 @@ are sent to Jester after format validation; DCS/Jester handles geographic
 range rejection and may respond "Negative" for invalid values.
 
 Commands that reach the parser but match no action are saved locally for
-review. Each failure has a JSON sidecar with the original Whisper transcript,
+review. Each failure has a JSON sidecar with the original transcript,
 the parser-normalized text, and timestamp, plus its corresponding WAV clip.
 The files are stored in
 `%LOCALAPPDATA%\VOX-DCS\unresolved_commands`; the app retains only the newest
 50 failures. Recordings are not uploaded. Review the transcript variants and
-add only observed, pilot-specific corrections to `voice_exceptions.json`.
+add only observed, pilot-specific corrections.
 
 ### Pilot-specific voice exceptions
 
-If Whisper repeatedly transcribes a word or short phrase differently for a particular
-pilot, edit `core\voice_exceptions.json` when running from source, or edit the
-included `voice_exceptions.json` beside `VOX-DCS-Beta.exe` in a packaged
-release. The build preserves an existing sidecar file on rebuild. Use the
-included source template's `_comment` field and this format:
+If a recognizer repeatedly transcribes a word or short phrase incorrectly, open
+**Voice Recognition > Edit voice corrections**. Enter the recognized phrase
+and what you intended, then save. Existing entries can be edited or removed;
+changes apply immediately. Corrections can match within any command, so prefer
+specific phrases and check their effects in a safe situation, especially for
+numbers. The original transcript and parser text remain separately logged.
+
+The editor uses `core\voice_exceptions.json` for source runs or the included
+`voice_exceptions.json` beside `VOX-DCS-Beta.exe` in a packaged release. The
+build preserves an existing sidecar file on rebuild. Manual editing is also
+supported with this format:
 
 ```json
 {
@@ -315,9 +376,10 @@ Each key is the intended word or phrase; its array lists transcript variants
 to replace with it before command parsing. For example, the entries turn
 “test to break read the lock” and “adjuster break radar lock” into transcripts
 starting with “jester.” Add only variants Whisper actually produces for that
-pilot, then save the JSON file. These corrections are applied after
-transcription, so they do not use Whisper prompt tokens and do not define full
-command aliases. Restart VOX-DCS after editing the file. Keep the app in a
+pilot, then save the JSON file. Corrections apply after transcription for all
+backends; they do not change ASR hotwords, train a model, use Whisper prompt
+tokens, or define full command aliases. Restart VOX-DCS after *manual* file
+edits. Keep the app in a
 folder where the pilot can edit files; Windows protected install folders may
 require administrator permission.
 
@@ -385,7 +447,7 @@ live DCS session. Do not use it for mission-critical actions.
 ## Package integrity
 
 Compare the ZIP's MD5 and SHA-256 values with the separately distributed
-`VOX-DCS-Beta-2026-10-12.checksums.txt` file. MD5 is provided for compatibility,
+`VOX-DCS-v1.4.0-beta.checksums.txt` file. MD5 is provided for compatibility,
 but SHA-256 is the preferred integrity check. A checksum only establishes
 integrity if the expected value itself came from a trusted channel; it is not a
 digital signature and does not identify the publisher.

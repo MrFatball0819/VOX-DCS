@@ -19,7 +19,11 @@ __pycache__/
 /build/VOX-DCS-Beta/
 /dist/VOX-DCS-Beta/
 /V3/1.3/nuitka-build/
+/V3/1.4/nuitka-build/
 /dist/VOX-DCS-Beta.exe
+/dist/VOX-DCS-v*/
+/dist/VOX-DCS-*.zip
+/dist/VOX-DCS-*.checksums.txt
 
 # Local-only baseline and development tools
 /V3/1.3/core - baseline/
