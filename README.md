@@ -1,44 +1,59 @@
 # VOX-DCS
 
-VOX-DCS is a voice-operated excuting copilot for DCS World. The current beta is for
-supervised testing in the F-14A and standard F-14B.
+Voice-operated Jester & F-14 Pilot control for DCS World—no VoiceAttack, no VAICOM, and zero GPU overhead.
+VOX-DCS combines a fast deterministic command matcher with a lightweight local LLM fallback (Qwen2.5-1.5B via Ollama). Clear, direct commands trigger instantly via built-in phrase rules; when your wording varies, the local LLM acts as a final gate to infer which Jester or catapult action you meant.
+By default, both speech recognition (faster-whisper / Whisper CPU) and LLM inference run 100% on your CPU, leaving your GPU and VRAM completely untouched for DCS and VR. It never modifies core DCS installation files, is 100% Multiplayer Integrity Check safe, and reads your existing F-14 keyboard bindings directly from your DCS profile.
 
-## Quick start
+# Why Fly With VOX-DCS?
 
-1. Download the latest beta ZIP from [GitHub Releases](https://github.com/MrFatball0819/VOX-DCS/releases)
-   and extract it to a folder you can edit.
-2. Use a Windows 10/11 64-bit PC with DCS World, an F-14A or standard F-14B,
-   and a working microphone. Python is not required.
-3. Install the included DCS Lua exporter by following the
-   [beta guide](./V3/1.3/BETA-README.md). Back up your existing `Export.lua`;
-   do not replace it.
-4. For natural-language command fallback, install Ollama and download its
-   model once:
+• Zero GPU / VRAM Competition: Speech recognition and fallback LLM inference are forced to CPU by default—zero VRAM usage and no VR frame-time spikes.
+• Auto-Reads Your DCS Keybinds: Enable discrete F-14 Pilot keyboard categories straight from the Configuration tab—VOX-DCS reads your Keyboard.diff.lua overrides automatically with zero re-mapping.
+• Built-In Accent & Voice Correction Editor: Repeatedly misheard on a callsign or acronym? Open Voice Recognition → Edit voice corrections in the GUI to map your specific speech variants on the fly.
+• Patch-Resilient & Safe Alongside Other Sim Tools: Never touches core DCS files. Its Export.lua loader safely chains existing hooks (pcall-protected), coexisting cleanly with telemetry and hardware tools.
+• Free & Standalone: Single-file Windows .exe with bundled Python runtime—no Python install, VoiceAttack, or cloud accounts required.
 
-   ```powershell
-   ollama pull hf.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M
-   ```
+# Battle-Tested Daily Driver in VR
 
-5. Start Ollama, then launch `VOX-DCS-Beta.exe`. On first launch, allow time
-   for the speech-recognition model to download.
-6. Configure your microphone and ICS/PTT binding in the app. In a low-risk
-   F-14 mission, hold the configured PTT binding while speaking one command,
-   then release it to submit.
+VOX-DCS is my daily driver on my VR rig (Ryzen 7 7800X3D, 32 GB RAM, RTX 5070 Ti running Virtual Desktop at Godlike resolution with Quad-Views Foveated FFR, 200 Mbps AV1 10-bit over Ethernet at a locked 72 FPS) and is battle-tested running alongside Joystick Gremlin R16, OpenKneeboard, SteelSeries GG, and Moza Pit House with no noticeable performance impact or input/audio conflicts.
 
-## Example phrases
+# Quick Start
 
-You do not always need to repeat the menu label exactly. Try clear phrases
-that include the action and the important details:
 
-- “Navigate to waypoint 1” asks Jester to select destination steerpoint 1.
-- For the AN/ARC-182, say “Jester, tune manual 251 point 500” in one go, or
-  say “Jester, tune manual” first and then “251 point 500.”
+## 1. System Requirements
 
-Similar phrases can mean different things: “navigate to waypoint 1,” “restore
-waypoint 1,” and “manually enter waypoint 1” refer to different actions.
-“Waypoint 1” by itself may be ambiguous. If a command is misunderstood, try
-again with the action and details stated more clearly.
+• Windows 10/11 (64-bit) with DCS World and the F-14A or standard F-14B (F-14B(U) not yet supported)
+• Active DCS Saved Games profile named DCS or DCS.openbeta
+• Working microphone and Microsoft Visual C++ Redistributable 2015–2022 (x64)
 
-This is a beta: test in a low-risk mission and do not rely on it for
-mission-critical actions. See the [full beta guide](./V3/1.3/BETA-README.md)
-for exporter installation, configuration, limitations, and troubleshooting.
+## 2. Download & Extract
+
+• Download VOX-DCS-1.4.1-beta.2.zip from GitHub Releases and extract it to a user-writable folder (avoid Program Files so you can save voice corrections).
+
+## 3. Install the DCS Export Script (Preserves Existing Exporters)
+
+1. Close DCS and back up your existing Saved Games\DCS\Scripts\Export.lua (do not replace it).
+2. Copy the included Scripts\vox_dcs_export.lua into Saved Games\DCS\Scripts\vox-dcs\vox_dcs_export.lua.
+3. Paste the 6-line loader block from the Full Beta Guide at the very end of your Export.lua so it safely chains any existing mods.
+
+## 4. Set Up Local Ollama Fallback (Optional, One-Time)
+
+• Exact mapped commands work without Ollama. To enable natural-language fallback for ambiguous phrasing, install Ollama and pull the ~1 GB model once (or enable Download intent model if missing inside the app)
+
+## 5. Launch & Fly
+
+1. Launch VOX-DCS-Beta.exe (first launch takes a moment to extract its runtime and cache the small.en speech model).
+2. In Configuration, select your microphone, bind your ICS/PTT button, and optionally enable Start Ollama with VOX-DCS and any F-14 Pilot keyboard categories.
+3. Load a low-risk F-14 mission, hold PTT while speaking one clear command, and release to execute.
+
+## Command Examples & Tips
+
+• Jester Menu: "Jester, navigate to waypoint 1" or "Jester, break lock". Prefixing with "Jester" always closes any open wheel and navigates fresh from root—great if the menu gets out of sync.
+• AN/ARC-182 Radio: Say "Jester, tune manual 251 point 500" in one breath, or "Jester, tune manual" followed by "251 point 500".
+• Catapult: "Catapult hook up" and "Catapult salute" (or "Salute").
+• F-14 Pilot Controls: Enable a category in Configuration, then speak the exact DCS action name.
+
+# Beta Feedback Wanted!
+
+• Accents & Mishearings: Use Voice Recognition → Edit voice corrections to fix recurring transcription quirks locally, or open a GitHub Issue sharing what you said so we can improve default rules.
+• Built-In Diagnostics: Unresolved commands (last 50 clips + transcripts) are saved locally in %LOCALAPPDATA%\VOX-DCS\unresolved_commands (never uploaded) to help you tune your exceptions.
+
