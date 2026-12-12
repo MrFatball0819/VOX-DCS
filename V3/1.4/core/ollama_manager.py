@@ -219,22 +219,6 @@ class OllamaManager:
                 f"Ollama model {model} is loaded and will stay resident."
             )
 
-    def start_async(
-        self,
-        start_server,
-        download_model,
-        model,
-        cpu_only=True,
-        cpu_threads=4,
-    ):
-        self.update_settings(
-            start_server,
-            download_model,
-            model,
-            cpu_only,
-            cpu_threads,
-        )
-
     def update_settings(
         self,
         start_server,

@@ -21,7 +21,7 @@ __pycache__/
 /V3/1.3/nuitka-build/
 /V3/1.4/nuitka-build/
 /dist/VOX-DCS-Beta.exe
-/dist/VOX-DCS-v*/
+/dist/VOX-DCS-*/
 /dist/VOX-DCS-*.zip
 /dist/VOX-DCS-*.checksums.txt
 

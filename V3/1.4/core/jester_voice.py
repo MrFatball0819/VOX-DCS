@@ -5,7 +5,6 @@ import queue
 import math
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from pathlib import Path
 import numpy as np
 import sounddevice as sd
 import whisper
@@ -21,6 +20,7 @@ class JesterVoiceEngine:
     MAX_RETRY_HOTWORDS = 24
     SILENCE_RMS_THRESHOLD = 10 ** (-45 / 20)
     PTT_RELEASE_TAIL_SECONDS = 2.0
+    PARAKEET_PTT_RELEASE_TAIL_SECONDS = 1.0
     FASTER_WHISPER_BACKENDS = {"faster_whisper_small_en", "faster_whisper_medium_en"}
     WHISPER_BACKENDS = FASTER_WHISPER_BACKENDS | {"whisper_small_en"}
 
@@ -77,7 +77,6 @@ class JesterVoiceEngine:
         self._microphone_change_event = threading.Event()
         self._microphone_error = None
         self.set_microphone_boost_db(microphone_boost_db)
-        self.parakeet_backend = None
         self.sherpa_parakeet_backend = None
         
         self.vocab_path = (
@@ -170,10 +169,6 @@ class JesterVoiceEngine:
             self.use_whisper_prompt = bool(use_whisper_prompt)
             if cpu_inference_threads is not None:
                 self.cpu_inference_threads = cpu_inference_threads
-        if self.parakeet_backend is not None and cpu_inference_threads is not None:
-            self.parakeet_backend.set_cpu_inference_threads(
-                cpu_inference_threads
-            )
         prompt_state = (
             "with vocabulary prompt"
             if use_whisper_prompt
@@ -713,14 +708,19 @@ class JesterVoiceEngine:
                 self._last_ptt_duration_seconds = now - self._ptt_pressed_at
             self._ptt_pressed_at = None
             backend, _ = self._get_recognition_settings()
-            if backend in self.FASTER_WHISPER_BACKENDS or backend == "sherpa_parakeet_v2_int8":
+            if backend in self.FASTER_WHISPER_BACKENDS:
                 self.on_transcription("[Voice] ICS Released.")
                 self._finish_audio_capture()
             else:
-                self._ptt_tail_deadline = now + self.PTT_RELEASE_TAIL_SECONDS
+                tail_seconds = (
+                    self.PARAKEET_PTT_RELEASE_TAIL_SECONDS
+                    if backend == "sherpa_parakeet_v2_int8"
+                    else self.PTT_RELEASE_TAIL_SECONDS
+                )
+                self._ptt_tail_deadline = now + tail_seconds
                 self.on_transcription(
                     "[Voice] ICS Released. Recording "
-                    f"{self.PTT_RELEASE_TAIL_SECONDS:g}-second microphone tail..."
+                    f"{tail_seconds:g}-second microphone tail..."
                 )
         elif (
             not is_pressed
@@ -1149,5 +1149,3 @@ class JesterVoiceEngine:
 
     def stop(self):
         self.is_running = False
-        if self.parakeet_backend is not None:
-            self.parakeet_backend.stop()

@@ -1,4 +1,4 @@
-# VOX-DCS v1.4.0-beta
+# VOX-DCS 1.4.1-beta.2
 
 This is a limited beta build for supervised testing with the DCS F-14A/B.
 `VOX-DCS-Beta.exe` is a single-file Windows application with compiled
@@ -63,11 +63,11 @@ during testing.
 
 Use the configured ICS/PTT binding as the command boundary: hold it while
 speaking one command, then release. The microphone continues recording for
-2 seconds after release for OpenAI Whisper and Sherpa-ONNX Jester Synthetic
-before the recording is submitted for transcription. This adds at least 2 seconds of response
-latency and includes any nearby speech or sounds during that time.
-Faster-whisper and experimental Parakeet submit immediately on release, so keep PTT held until you
-finish speaking. Pressing PTT again during a tail submits
+2 seconds after release for OpenAI Whisper and Sherpa-ONNX Jester Synthetic,
+and 1 second for experimental Parakeet, before transcription. This adds the
+tail duration to response latency and includes nearby speech or sounds during
+that time. Faster-whisper submits immediately on release, so keep PTT held until
+you finish speaking. Pressing PTT again during a tail submits
 the previous recording early and starts a separate command. Pauses while holding
 PTT do not split the audio into separate commands. Transcription remains
 sequential, so later recordings may wait in the queue; an open-menu timeout is
@@ -94,7 +94,8 @@ backend, prompt preference, and thread limit are saved in
 claim that either Whisper implementation is more accurate.
 
 Experimental Parakeet runs on CPU and downloads its pinned INT8 model from
-Hugging Face on first use. Source runs require `requirements-sherpa-onnx.txt`
+Hugging Face on first use. The packaged app shows a loading status but no
+download progress bar. Source runs require `requirements-sherpa-onnx.txt`
 installed in the app environment. It uses static domain hotwords at a 1.5
 boost; it does not use active-menu hints, phonetic boosts, or automatic
 fuzzy corrections. Test it under supervision: recognition or subsequent command
@@ -286,9 +287,15 @@ recovery path.
 
 ### Catapult commands
 
+Spaced-letter variants of known Jester menu and F-14 pilot-command acronyms,
+such as "T I D" and "A F C S", are normalized automatically and do not need
+entries on the corrections page. Existing aircraft, binding, and category
+checks still apply.
+
 In the F-14A/B, say "catapult hook up" to send `U`, or "catapult salute"
 or "salute" to send `Left Shift+U`. These are separate one-shot commands,
-not a toggle; "salute" is an exact alias and does not require Ollama.
+not a toggle; the recognition variants "hooked up" and "salute" are exact
+aliases and do not require Ollama.
 VOX-DCS uses the active F-14 keyboard binding when it can read it from DCS;
 if DCS keyboard defaults cannot be read, it falls back to the bindings in
 `core/custom_commands.json`. If the DCS profile explicitly unbinds a catapult
@@ -447,7 +454,7 @@ live DCS session. Do not use it for mission-critical actions.
 ## Package integrity
 
 Compare the ZIP's MD5 and SHA-256 values with the separately distributed
-`VOX-DCS-v1.4.0-beta.checksums.txt` file. MD5 is provided for compatibility,
+`VOX-DCS-1.4.1-beta.2.checksums.txt` file. MD5 is provided for compatibility,
 but SHA-256 is the preferred integrity check. A checksum only establishes
 integrity if the expected value itself came from a trusted channel; it is not a
 digital signature and does not identify the publisher.

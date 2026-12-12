@@ -30,7 +30,6 @@ class FasterWhisperBackendTests(unittest.TestCase):
         engine._faster_whisper_cpu_threads = None
         engine._faster_whisper_model_name = None
         engine._torch_thread_count = None
-        engine.parakeet_backend = None
         engine.sherpa_backend = None
         engine.prompt_tokenizer = object()
         engine.initial_prompt = "DCS F-14: TID"

@@ -24,6 +24,32 @@ from resource_paths import (
     get_application_resource_root,
 )
 
+SPELLED_COMMAND_ACRONYMS = re.compile(
+    r"\b(?:"
+    + "|".join(
+        " ".join(acronym)
+        for acronym in sorted(
+            (
+                "aaa", "acl", "acm", "adf", "adi", "aft", "afcs", "aim",
+                "alr", "an", "arc", "atc", "awl", "az", "bcn", "bit", "bk",
+                "brt", "bvr", "cb", "ccw", "chan", "cmd", "cmp", "cms",
+                "comp", "cw", "det", "df", "dg", "dlc", "dw", "ecm", "el",
+                "emer", "emerg", "eng", "ext", "flt", "fltgr", "fwd", "gen",
+                "gt", "hdg", "hi", "hsd", "hud", "ics", "iff", "ils", "inst",
+                "ip", "lat", "ldg", "lo", "lts", "mc", "mic", "nav", "navgrid",
+                "nm", "norm", "obc", "oride", "pal", "pcd", "plm", "plt", "pri",
+                "qty", "rad", "rec", "rio", "rwr", "rws", "sec", "sel", "sql",
+                "srs", "stby", "stt", "sw", "swp", "tac", "tacan", "tgt", "tid",
+                "tv", "tws", "uhf", "vdi", "vec", "vhf", "vid", "vsl", "wcs",
+                "wg", "wpt", "wvr", "xmit",
+            ),
+            key=len,
+            reverse=True,
+        )
+    )
+    + r")\b"
+)
+
 
 class DCSActionExecutor:
     INTENT_MODEL = "hf.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF:Q4_K_M"
@@ -1127,6 +1153,9 @@ class DCSActionExecutor:
         text = re.sub(r"\bnautical\s+miles?\b", " nm ", text)
         text = re.sub(r"(\d)nm\b", r"\1 nm", text)
         text = re.sub(r"[^a-z0-9]+", " ", text).strip()
+        text = SPELLED_COMMAND_ACRONYMS.sub(
+            lambda match: match.group().replace(" ", ""), text
+        )
         spoken_numbers = {
             "thirty thousand": "30000",
             "twenty five thousand": "25000",
@@ -1880,14 +1909,6 @@ class DCSActionExecutor:
                 matches.append(action_id)
 
         return matches[0] if len(matches) == 1 else None
-
-    def _has_explicit_numbered_leaf_option(self, text, action):
-        if action["type"] != "leaf":
-            return False
-        option_numbers = self._extract_numeric_values(action["label"])
-        return bool(option_numbers) and option_numbers.issubset(
-            self._extract_numeric_values(text)
-        )
 
     def _resolve_explicit_leaf_selection(self, text):
         matches = [

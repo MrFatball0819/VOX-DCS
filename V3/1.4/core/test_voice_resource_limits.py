@@ -18,7 +18,6 @@ class VoiceResourceLimitTests(unittest.TestCase):
         engine.model = None
         engine.faster_whisper_model = None
         engine.faster_whisper_device = None
-        engine.parakeet_backend = None
         engine._faster_whisper_cpu_threads = None
         engine._faster_whisper_model_name = None
         engine._torch_thread_count = None
@@ -435,42 +434,57 @@ class VoiceResourceLimitTests(unittest.TestCase):
         self.assertEqual(engine._ptt_tail_deadline, 13.0)
         self.assertTrue(engine.transcription_queue.empty())
 
-    def test_parakeet_release_enqueues_without_tail(self):
+    def test_parakeet_release_records_one_second_tail(self):
         engine = self._make_engine()
         engine.recognition_backend = "sherpa_parakeet_v2_int8"
         engine.sample_rate = engine.input_sample_rate = 16000
-        engine.on_transcription = lambda _message: None
-        engine.on_voice_activity = lambda _active: None
-        engine._handle_ptt_state(True, 10.0)
-        engine._audio_callback(np.array([[0.1]], dtype=np.float32), 1, None, None)
-        engine._handle_ptt_state(False, 11.0)
-
-        audio, _ = engine.transcription_queue.get_nowait()
-        np.testing.assert_allclose(audio, [0.1])
-        self.assertFalse(engine.is_recording)
-        self.assertIsNone(engine._ptt_tail_deadline)
-
-    def test_repress_during_tail_keeps_commands_separate(self):
-        engine = self._make_engine()
-        engine.sample_rate = engine.input_sample_rate = 16000
-        engine.on_transcription = lambda _message: None
+        messages = []
+        engine.on_transcription = messages.append
         engine.on_voice_activity = lambda _active: None
         engine._handle_ptt_state(True, 10.0)
         engine._audio_callback(np.array([[0.1]], dtype=np.float32), 1, None, None)
         engine._handle_ptt_state(False, 11.0)
         engine._audio_callback(np.array([[0.2]], dtype=np.float32), 1, None, None)
-        engine._handle_ptt_state(False, 12.7)
+        engine._handle_ptt_state(False, 11.99)
+
         self.assertTrue(engine.is_recording)
         self.assertTrue(engine.transcription_queue.empty())
-        engine._handle_ptt_state(True, 12.75)
-        first_audio, _ = engine.transcription_queue.get_nowait()
-        np.testing.assert_allclose(first_audio, [0.1, 0.2])
+        self.assertIn("1-second microphone tail", messages[-1])
 
-        engine._audio_callback(np.array([[0.3]], dtype=np.float32), 1, None, None)
-        engine._handle_ptt_state(False, 14.0)
-        engine._handle_ptt_state(False, 16.0)
-        second_audio, _ = engine.transcription_queue.get_nowait()
-        np.testing.assert_allclose(second_audio, [0.3])
+        engine._handle_ptt_state(False, 12.0)
+        audio, _ = engine.transcription_queue.get_nowait()
+        np.testing.assert_allclose(audio, [0.1, 0.2])
+        self.assertFalse(engine.is_recording)
+        self.assertIsNone(engine._ptt_tail_deadline)
+        self.assertEqual(engine._last_ptt_duration_seconds, 1.0)
+
+    def test_repress_during_tail_keeps_commands_separate(self):
+        for backend, tail_seconds in (
+            ("whisper_small_en", 2.0),
+            ("sherpa_parakeet_v2_int8", 1.0),
+        ):
+            with self.subTest(backend=backend):
+                engine = self._make_engine()
+                engine.recognition_backend = backend
+                engine.sample_rate = engine.input_sample_rate = 16000
+                engine.on_transcription = lambda _message: None
+                engine.on_voice_activity = lambda _active: None
+                engine._handle_ptt_state(True, 10.0)
+                engine._audio_callback(np.array([[0.1]], dtype=np.float32), 1, None, None)
+                engine._handle_ptt_state(False, 11.0)
+                engine._audio_callback(np.array([[0.2]], dtype=np.float32), 1, None, None)
+                engine._handle_ptt_state(False, 11.7)
+                self.assertTrue(engine.is_recording)
+                self.assertTrue(engine.transcription_queue.empty())
+                engine._handle_ptt_state(True, 11.75)
+                first_audio, _ = engine.transcription_queue.get_nowait()
+                np.testing.assert_allclose(first_audio, [0.1, 0.2])
+
+                engine._audio_callback(np.array([[0.3]], dtype=np.float32), 1, None, None)
+                engine._handle_ptt_state(False, 14.0)
+                engine._handle_ptt_state(False, 14.0 + tail_seconds)
+                second_audio, _ = engine.transcription_queue.get_nowait()
+                np.testing.assert_allclose(second_audio, [0.3])
 
     def test_reset_discards_pending_ptt_tail(self):
         engine = self._make_engine()

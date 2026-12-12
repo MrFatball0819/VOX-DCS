@@ -1,3 +1,5 @@
+import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -15,6 +17,46 @@ from sherpa_onnx_backend import (
 
 
 class SherpaOnnxBackendTests(unittest.TestCase):
+    def test_console_free_startup_allows_huggingface_model_download(self):
+        script = """
+import runpy
+import sys
+from types import SimpleNamespace
+from unittest.mock import patch
+
+stdout, stderr = sys.stdout, sys.stderr
+try:
+    sys.stdout = sys.stderr = None
+    runpy.run_path("main.py", run_name="vox_runtime_test")
+    import huggingface_hub._snapshot_download as snapshot
+    with (
+        patch.object(snapshot, "read_tree_cache", return_value={
+            "encoder.int8.onnx": SimpleNamespace(size=10),
+        }),
+        patch.object(snapshot, "_cache_commit_hash_for_specific_revision"),
+        patch.object(snapshot, "hf_hub_download", return_value="cached") as download,
+        patch.object(snapshot.HfApi, "list_repo_tree", side_effect=AssertionError("network")),
+    ):
+        snapshot.snapshot_download(
+            "test/example", revision="a" * 40,
+            allow_patterns=["encoder.int8.onnx"],
+        )
+        assert download.call_count == 1
+finally:
+    sys.stdout, sys.stderr = stdout, stderr
+"""
+        env = os.environ.copy()
+        env["HF_HUB_DISABLE_PROGRESS_BARS"] = "0"
+        result = subprocess.run(
+            [sys.executable, "-c", script],
+            cwd=Path(__file__).parent,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_hotwords_use_supported_score_syntax(self):
         import tempfile
         from pathlib import Path

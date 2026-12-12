@@ -5,6 +5,9 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
+if sys.stderr is None:  # Windowed builds have no console for download progress.
+    os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
+
 # --- SELF-HEALING PATCH FOR PYTHON 3.13 VENV TCL/TK BUG ---
 if 'TCL_LIBRARY' not in os.environ or 'TK_LIBRARY' not in os.environ:
     base_dir = getattr(sys, 'base_prefix', sys.prefix)

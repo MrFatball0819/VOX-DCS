@@ -369,6 +369,25 @@ class RadioVoiceIntentTests(unittest.TestCase):
             logs,
         )
 
+    def test_hooked_up_recognition_uses_catapult_binding_only_on_f14(self):
+        sent_keys = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+        self.executor.aircraft_model = "F-14B"
+        self.executor.wheel_mapping_supported = False
+
+        with patch("jester_actions.urllib.request.urlopen") as urlopen:
+            self.executor.execute_command("Hooked up")
+            self.assertEqual(sent_keys, ["u"])
+            self.assertEqual(
+                self.executor.last_command_diagnostics["selected_action_id"],
+                "carrier.catapult_hook_up",
+            )
+            self.executor.aircraft_model = None
+            self.executor.execute_command("Hooked up")
+
+        self.assertEqual(sent_keys, ["u"])
+        urlopen.assert_not_called()
+
     def test_radio_commands_navigate_to_the_matching_menu_item(self):
         self.executor.wheel_mapping_supported = True
         self.executor.dcs_keys = {
@@ -1809,6 +1828,63 @@ class RadioVoiceIntentTests(unittest.TestCase):
             "jester hot rws",
         )
 
+    def test_spelled_command_acronyms_are_normalized_without_joining_other_letters(self):
+        for acronym in (
+            "atc", "bvr", "cms", "cmp", "iff", "plt", "rio", "rwr",
+            "rws", "stt", "tac", "tgt", "tid", "tws", "vid", "wcs",
+            "wpt", "wvr",
+        ):
+            with self.subTest(acronym=acronym):
+                spelled = " ".join(acronym)
+                self.assertEqual(
+                    self.executor._normalize_menu_phrase(f"Jester {spelled}"),
+                    f"jester {acronym}",
+                )
+        self.assertEqual(
+            self.executor._normalize_menu_phrase("Jester x y z"),
+            "jester x y z",
+        )
+        self.assertEqual(
+            self.executor._normalize_menu_phrase("Jester P S T T radar"),
+            self.executor._normalize_menu_phrase("Jester P-STT radar"),
+        )
+        self.assertEqual(
+            self.executor._normalize_menu_phrase("T A C A N and N A V G R I D"),
+            "tacan and navgrid",
+        )
+
+    def test_spelled_acronyms_resolve_like_canonical_menu_commands(self):
+        for spelled, canonical in (
+            ("Jester hot R W S", "Jester hot RWS"),
+            ("Jester first T W S target", "Jester first TWS target"),
+            ("Jester expand T I D", "Jester expand TID"),
+        ):
+            with self.subTest(spelled=spelled):
+                action = self.executor._resolve_menu_action(canonical)
+                self.assertIsNotNone(action)
+                self.assertEqual(self.executor._resolve_menu_action(spelled), action)
+
+    def test_spelled_pilot_input_acronyms_keep_exact_name_and_category_checks(self):
+        self.executor.aircraft_model = "F-14B-Upgrade"
+        self.executor.wheel_mapping_supported = False
+        self.executor.enabled_pilot_command_categories = {"AFCS Control Panel"}
+        self.executor.pilot_command_definitions = {
+            "afcs pitch stabilisation on": {
+                "action_id": "pilot.keyboard.afcs_pitch_stabilisation_on",
+                "display_name": "AFCS Pitch Stabilisation On",
+                "category": "AFCS Control Panel",
+                "key": "x",
+            },
+        }
+        sent = []
+        self.executor.send_dcs_key = lambda key: sent.append(key) or True
+
+        self.executor.execute_command("A F C S pitch stabilisation on")
+        self.assertEqual(sent, ["x"])
+        self.executor.enabled_pilot_command_categories.clear()
+        self.executor.execute_command("A F C S pitch stabilisation on")
+        self.assertEqual(sent, ["x"])
+
     def test_full_transcript_voice_correction_does_not_match_near_miss(self):
         self.executor.voice_vocabulary = {
             "jester drop thanks": "jester drop tanks",
@@ -1970,6 +2046,29 @@ class RadioVoiceIntentTests(unittest.TestCase):
                     ],
                     "exact_tid_range_number",
                 )
+
+    def test_spelled_tid_range_uses_exact_binding_and_respects_safety(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {"tid_range_100": "TID_RANGE_100"}
+        sent_keys = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+
+        self.executor.execute_command("Jester T I D range one hundred")
+        self.assertEqual(sent_keys, ["TID_RANGE_100"])
+        self.assertEqual(
+            self.executor.last_command_diagnostics["selected_action_id"],
+            "radar.tid_range.100_nm",
+        )
+        self.assertEqual(
+            self.executor.last_command_diagnostics["resolution_method"],
+            "exact_tid_range_number",
+        )
+
+        self.executor.execute_command("Jester T I D range 40")
+        self.executor.execute_command("Jester T I D range 50 100")
+        self.executor.wheel_mapping_supported = False
+        self.executor.execute_command("Jester T I D range one hundred")
+        self.assertEqual(sent_keys, ["TID_RANGE_100"])
 
     def test_tid_range_auto_falls_back_to_wheel_when_binding_is_missing(self):
         self.executor.wheel_mapping_supported = True
