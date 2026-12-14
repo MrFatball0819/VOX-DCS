@@ -5,7 +5,7 @@ VOX-DCS combines a fast deterministic command matcher with a lightweight local L
 
 # Why I Built This
 
-I love flying the F-14 Tomcat, and I always thought it would be cool talking to Jester like a real RIO to get things done—instead of memorizing exact trigger phrases or wrestling with the Jester wheel in VR. The only well-known alternative requires buying a $20 VoiceAttack license and relies on invasive core file hooks that tend to break whenever DCS updates, so I built VOX-DCS for myself.
+I love flying the F-14 Tomcat, and I always thought it would be cool talking to Jester like a real RIO to get things done—instead of memorizing exact trigger phrases or wrestling with the Jester wheel in VR. The only well-known alternative I know of relies on invasive core file hooks that tend to break whenever DCS updates, so I built VOX-DCS for myself.
 My goal was to follow Heatblur's designed Jester path rather than inventing a tool that breaks the intended simulation or hands you an omniscient "god mode." Shortcuts that bypass the real workflow take away the challenge and satisfaction of mastering a difficult jet—VOX-DCS simply lets you use your voice to ask Jester to do what he's already designed to do, without touching core DCS files.
 I'm sharing it here as a free personal project to connect with fellow F-14 pilots who want that same backseat immersion. No commercial support desk here—just sharing something I built for my own cockpit with other Tomcat enthusiasts.
 
