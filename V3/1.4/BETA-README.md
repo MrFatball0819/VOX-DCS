@@ -5,8 +5,9 @@ This is a limited beta build for supervised testing with the DCS F-14A/B.
 application code; it extracts its bundled runtime to a temporary folder when
 launched. No `_internal` folder or Python source files are distributed. The
 ZIP also contains an editable `voice_exceptions.json` beside the EXE, the
-separate DCS Lua exporter, and this guide. Extract the ZIP, install the
-exporter as described below, then launch the EXE directly.
+separate DCS Lua exporter, an optional notification hook, and this guide.
+Extract the ZIP, install the exporter as described below, then launch the EXE
+directly.
 
 ## Requirements on the tester's PC
 
@@ -49,6 +50,29 @@ resolution method, Ollama request time and CPU/GPU mode, ASR inference device,
 and configured CPU inference-thread limit. Set the flag to `false` (or remove
 it) to disable file logging.
 The log can include recognized speech, so review it before sharing.
+
+## Optional in-game unrecognized-command notice
+
+The **Voice Recognition** tab offers **Show unrecognized command notice in
+DCS**, off by default. When enabled, it shows a brief local message after the
+final recognition attempt cannot match a command. It does not report blocked
+commands, transcription errors, or Jester's response.
+
+To use it, copy `vox_dcs_notifications.lua` from the build output (or
+`Scripts\vox_dcs_notifications.lua` in the source tree) to your active Saved
+Games profile's `Scripts\Hooks` directory, creating that directory if needed.
+Leave existing hooks and the exporter untouched, then restart DCS. To remove
+it, delete only `vox_dcs_notifications.lua` from `Scripts\Hooks` and restart
+DCS. The toggle is saved in `%LOCALAPPDATA%\VOX-DCS\config.json`.
+
+The hook listens on local UDP port 47871 only while a mission is running and
+not paused. It accepts only a fixed event, never speech or executable commands; local
+processes can nevertheless send that event because it is not authenticated.
+Failures to reach the hook are reported in VOX-DCS's activity log. A basic
+display prototype and a direct test event through the completed hook were
+tested in one single-player session; full voice-to-display operation,
+multiplayer, VR, fullscreen behavior, and integrity-check compatibility still
+require testing. A Saved Games hook is not a guarantee of IC compatibility.
 
 The ZIP contains a large single-file executable; first launch takes longer
 because it extracts its runtime to a temporary folder. Allow additional disk
@@ -305,9 +329,14 @@ action, VOX-DCS suppresses it.
 
 The Configuration tab can enable additional discrete F-14 Pilot keyboard
 categories. Jester wheel actions and catapult commands remain available
-regardless of these selections. The category list comes from the F-14 keyboard
-defaults; active `Keyboard.diff.lua` overrides are applied to the key sent.
-Speak the DCS action name exactly. Axis controls are excluded, and a control
+regardless of these selections. The category list comes from the inherited DCS
+and F-14 keyboard defaults, using the installed DCS English input translations
+to match its English Controls screen. Previously selected untranslated category
+names are migrated. An action listed in multiple categories is enabled by any
+of those selections. Active `Keyboard.diff.lua` overrides are applied to the
+key sent. Speak the English DCS action name exactly; untranslated source names
+remain accepted. If the English translation catalog is unavailable, VOX-DCS
+logs a warning and uses the untranslated names. Axis controls are excluded, and a control
 without an active keyboard binding is suppressed. The Jester AI category is
 handled by the existing Jester commands rather than duplicated here. After a
 direct pilot command, say "close menu" before returning to Jester wheel

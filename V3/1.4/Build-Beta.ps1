@@ -95,3 +95,6 @@ if (-not (Test-Path -LiteralPath $exceptionsOutput)) {
 } else {
     Write-Host "Preserving existing user voice exceptions: $exceptionsOutput"
 }
+
+Copy-Item -LiteralPath (Join-Path $projectRoot "Scripts\vox_dcs_notifications.lua") `
+    -Destination (Join-Path $outputDirectory "vox_dcs_notifications.lua") -Force

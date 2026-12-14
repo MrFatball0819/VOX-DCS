@@ -470,7 +470,11 @@ class F14JesterGUI(ctk.CTk):
         pass
 
     def _build_recognition_tab(self):
-        self.tab_recognition.grid_columnconfigure(1, weight=1)
+        self.tab_recognition.grid_rowconfigure(0, weight=1)
+        self.tab_recognition.grid_columnconfigure(0, weight=1)
+        content = ctk.CTkScrollableFrame(self.tab_recognition, fg_color="transparent")
+        content.grid(row=0, column=0, sticky="nsew")
+        content.grid_columnconfigure(1, weight=1)
         self.recognition_backend_labels = {
             "whisper_small_en": "Whisper small.en",
             "faster_whisper_medium_en": "faster-whisper medium.en (CPU)",
@@ -478,23 +482,23 @@ class F14JesterGUI(ctk.CTk):
             "sherpa_onnx_jester_synthetic": "Sherpa-ONNX Jester Synthetic (experimental)",
         }
         ctk.CTkLabel(
-            self.tab_recognition,
+            content,
             text="Development ASR Candidate",
             font=ctk.CTkFont(size=16, weight="bold"),
         ).grid(row=0, column=0, padx=15, pady=(15, 10), sticky="w")
         ctk.CTkButton(
-            self.tab_recognition,
+            content,
             text="Edit voice corrections",
             command=self._open_voice_corrections_editor,
         ).grid(row=0, column=1, padx=15, pady=(15, 10), sticky="e")
 
         ctk.CTkLabel(
-            self.tab_recognition,
+            content,
             text="Transcription backend:",
             font=ctk.CTkFont(weight="bold"),
         ).grid(row=1, column=0, padx=15, pady=10, sticky="w")
         self.recognition_backend_menu = ctk.CTkOptionMenu(
-            self.tab_recognition,
+            content,
             values=list(self.recognition_backend_labels.values()),
             command=self._recognition_backend_changed,
             width=310,
@@ -507,7 +511,7 @@ class F14JesterGUI(ctk.CTk):
         )
 
         self.whisper_prompt_switch = ctk.CTkSwitch(
-            self.tab_recognition,
+            content,
             text="Use Whisper vocabulary prompt",
             command=self._whisper_prompt_changed,
             onvalue=1,
@@ -519,7 +523,7 @@ class F14JesterGUI(ctk.CTk):
         self.whisper_prompt_switch.select()
 
         self.faster_whisper_switch = ctk.CTkSwitch(
-            self.tab_recognition,
+            content,
             text="Use faster-whisper (CPU)",
             command=self._faster_whisper_changed,
             onvalue=1,
@@ -530,7 +534,7 @@ class F14JesterGUI(ctk.CTk):
         )
 
         self.ollama_cpu_only_switch = ctk.CTkSwitch(
-            self.tab_recognition,
+            content,
             text="Run Ollama on CPU only",
             command=self._ollama_cpu_only_changed,
             onvalue=1,
@@ -542,7 +546,7 @@ class F14JesterGUI(ctk.CTk):
         self.ollama_cpu_only_switch.select()
 
         thread_settings_frame = ctk.CTkFrame(
-            self.tab_recognition, fg_color="transparent"
+            content, fg_color="transparent"
         )
         thread_settings_frame.grid(
             row=5, column=0, columnspan=2, padx=15, pady=10, sticky="w"
@@ -580,7 +584,7 @@ class F14JesterGUI(ctk.CTk):
         self.ollama_cpu_threads_menu.set("4")
 
         self.start_ollama_switch = ctk.CTkSwitch(
-            self.tab_recognition,
+            content,
             text="Start Ollama with VOX-DCS",
             command=self._ollama_startup_settings_changed,
             onvalue=1,
@@ -591,7 +595,7 @@ class F14JesterGUI(ctk.CTk):
         )
 
         self.download_ollama_model_switch = ctk.CTkSwitch(
-            self.tab_recognition,
+            content,
             text="Download intent model if missing",
             command=self._ollama_startup_settings_changed,
             onvalue=1,
@@ -602,7 +606,7 @@ class F14JesterGUI(ctk.CTk):
         )
 
         self.ollama_llm_fallback_switch = ctk.CTkSwitch(
-            self.tab_recognition,
+            content,
             text="Use Ollama LLM for ambiguous commands",
             command=self._ollama_llm_fallback_changed,
             onvalue=1,
@@ -613,7 +617,7 @@ class F14JesterGUI(ctk.CTk):
         )
 
         self.training_recordings_switch = ctk.CTkSwitch(
-            self.tab_recognition,
+            content,
             text="Record all voice samples for ASR training (success / failure)",
             command=self._training_recordings_changed,
             onvalue=1,
@@ -624,7 +628,7 @@ class F14JesterGUI(ctk.CTk):
         )
 
         ctk.CTkLabel(
-            self.tab_recognition,
+            content,
             text=(
                 "For best recognition, say the category first, then the "
                 "command (for example: 'Radar, TID range 100' or "
@@ -639,7 +643,7 @@ class F14JesterGUI(ctk.CTk):
         )
 
         self.lbl_recognition_status = ctk.CTkLabel(
-            self.tab_recognition,
+            content,
             text="Whisper small.en selected.",
             text_color="gray",
             anchor="w",
@@ -650,7 +654,7 @@ class F14JesterGUI(ctk.CTk):
             row=11, column=0, columnspan=2, padx=15, pady=10, sticky="ew"
         )
         self.lbl_recognition_data = ctk.CTkLabel(
-            self.tab_recognition,
+            content,
             text=(
                 "Transcripts, prompt details, telemetry, and command logs are "
                 "saved to "
@@ -666,6 +670,16 @@ class F14JesterGUI(ctk.CTk):
         )
         self.lbl_recognition_data.grid(
             row=12, column=0, columnspan=2, padx=15, pady=(10, 5), sticky="ew"
+        )
+        self.dcs_notification_switch = ctk.CTkSwitch(
+            content,
+            text="Show unrecognized command notice in DCS (optional hook required)",
+            command=self._dcs_notification_changed,
+            onvalue=1,
+            offvalue=0,
+        )
+        self.dcs_notification_switch.grid(
+            row=13, column=0, columnspan=2, padx=15, pady=10, sticky="w"
         )
 
     def _open_voice_corrections_editor(self):
@@ -890,6 +904,11 @@ class F14JesterGUI(ctk.CTk):
             self.training_recordings_switch.get() == 1
         )
 
+    def _dcs_notification_changed(self):
+        self.on_dcs_notification_changed(
+            self.dcs_notification_switch.get() == 1
+        )
+
     def _notify_recognition_settings_changed(self):
         self.on_recognition_settings_changed(
             self._selected_recognition_backend(),
@@ -921,6 +940,9 @@ class F14JesterGUI(ctk.CTk):
         pass
 
     def on_training_recordings_changed(self, enabled):
+        pass
+
+    def on_dcs_notification_changed(self, enabled):
         pass
 
     def set_recognition_settings(

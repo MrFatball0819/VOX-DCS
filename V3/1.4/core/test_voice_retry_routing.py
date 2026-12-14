@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from main import JesterAssistantApp
 
@@ -87,6 +88,7 @@ class VoiceRetryRoutingTests(unittest.TestCase):
         app.voice_engine = FakeVoiceEngine(retry_transcript)
         app.log_state = lambda _message: None
         app.record_training_audio = False
+        app.dcs_notification_enabled = False
         app.recognition_results = []
         app._record_recognition_result = (
             lambda *args: app.recognition_results.append(args)
@@ -185,6 +187,53 @@ class VoiceRetryRoutingTests(unittest.TestCase):
             app.action_executor.unresolved_records,
             [("tatapo salute", audio, "tatapo salute")],
         )
+
+    def test_notice_only_after_final_unmatched_attempt_when_enabled(self):
+        app = self._make_app("unknown")
+        app.dcs_notification_enabled = True
+        metadata = {"transcription_status": "ok", "transcript": "unknown"}
+        with patch("main.notify_unmatched_command") as notify:
+            app.handle_voice_transcript("test", [0.1], metadata)
+        self.assertEqual(len(app.action_executor.calls), 3)
+        notify.assert_called_once_with()
+
+    def test_notice_is_off_by_default_and_skipped_after_successful_retry(self):
+        for enabled, successful_attempt in ((False, None), (True, 2), (True, 3)):
+            with self.subTest(enabled=enabled, attempt=successful_attempt):
+                app = self._make_app("unknown", successful_attempt)
+                app.dcs_notification_enabled = enabled
+                metadata = {"transcription_status": "ok", "transcript": "unknown"}
+                with patch("main.notify_unmatched_command") as notify:
+                    app.handle_voice_transcript("test", [0.1], metadata)
+                notify.assert_not_called()
+
+    def test_notice_is_not_sent_for_suppressed_or_transcription_errors(self):
+        app = self._make_app("unused")
+        app.dcs_notification_enabled = True
+        app.action_executor.execute_command = lambda *args, **kwargs: [
+            "[ACTION] Keystroke suppressed."
+        ]
+        app.action_executor.last_command_diagnostics = {"selected_action_id": None}
+        with patch("main.notify_unmatched_command") as notify:
+            app.handle_voice_transcript(
+                "test", [0.1], {"transcription_status": "ok", "transcript": "test"}
+            )
+            app.handle_voice_transcript(
+                "test", [0.1], {"transcription_status": "error", "transcript": ""}
+            )
+        notify.assert_not_called()
+
+    def test_notice_transport_error_is_logged_without_losing_result(self):
+        app = self._make_app("unknown", retry_qualified=False)
+        app.dcs_notification_enabled = True
+        messages = []
+        app.log_state = messages.append
+        with patch("main.notify_unmatched_command", side_effect=OSError("offline")):
+            app.handle_voice_transcript(
+                "test", [0.1], {"transcription_status": "ok", "transcript": "unknown"}
+            )
+        self.assertTrue(any("DCS NOTIFICATION ERROR" in line for line in messages))
+        self.assertEqual(app.recognition_results[0][3], "suppressed_or_unresolved")
 
 
 if __name__ == "__main__":

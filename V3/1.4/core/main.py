@@ -30,7 +30,11 @@ from failed_command_recorder import (
 )
 from recognition_data import RecognitionDataRecorder
 from ollama_manager import OllamaManager
-from dcs_binding_reader import load_f14_pilot_command_categories
+from dcs_notification import notify_unmatched_command
+from dcs_binding_reader import (
+    load_f14_pilot_command_categories,
+    translate_pilot_categories,
+)
 
 CONFIG_DIR = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "VOX-DCS"
 CONFIG_FILE = CONFIG_DIR / "config.json"
@@ -53,6 +57,7 @@ class JesterAssistantApp(F14JesterGUI):
         self.download_ollama_model = False
         self.enable_ollama_intent_fallback = True
         self.record_training_audio = False
+        self.dcs_notification_enabled = False
         self.enabled_pilot_command_categories = []
         self._ollama_runtime_settings = None
         self.microphone_device_index = None
@@ -61,7 +66,15 @@ class JesterAssistantApp(F14JesterGUI):
         self.microphone_boost_db = 0
         self.microphone_selection_needs_reselect = False
         self.load_ics_config()
+        if self.dcs_notification_enabled:
+            self.dcs_notification_switch.select()
+        else:
+            self.dcs_notification_switch.deselect()
         available_pilot_categories = load_f14_pilot_command_categories()
+        if available_pilot_categories is not None:
+            self.enabled_pilot_command_categories = translate_pilot_categories(
+                self.enabled_pilot_command_categories
+            )
         self.enabled_pilot_command_categories = (
             self.set_pilot_command_categories(
                 available_pilot_categories,
@@ -240,6 +253,9 @@ class JesterAssistantApp(F14JesterGUI):
             self.record_training_audio = (
                 data.get("record_training_audio", False) is True
             )
+            self.dcs_notification_enabled = (
+                data.get("dcs_notification_enabled", False) is True
+            )
             pilot_categories = data.get(
                 "enabled_pilot_command_categories",
                 [],
@@ -341,6 +357,7 @@ class JesterAssistantApp(F14JesterGUI):
                 self.enable_ollama_intent_fallback
             )
             data["record_training_audio"] = self.record_training_audio
+            data["dcs_notification_enabled"] = self.dcs_notification_enabled
             data["enabled_pilot_command_categories"] = (
                 self.enabled_pilot_command_categories
             )
@@ -482,6 +499,10 @@ class JesterAssistantApp(F14JesterGUI):
             "[VOICE] Recording all voice samples for ASR training "
             f"is {'enabled' if enabled else 'disabled'}."
         )
+
+    def on_dcs_notification_changed(self, enabled):
+        self.dcs_notification_enabled = bool(enabled)
+        self.save_ics_config()
 
     def on_pilot_command_categories_changed(self, categories):
         self.enabled_pilot_command_categories = sorted(
@@ -744,6 +765,24 @@ class JesterAssistantApp(F14JesterGUI):
                     )
                     self.log_state(
                         f"[COMMAND ERROR] Could not process transcript: {error}"
+                    )
+            if (
+                self.dcs_notification_enabled
+                and result_category == "suppressed_or_unresolved"
+                and command_diagnostics is not None
+                and command_diagnostics["selected_action_id"] is None
+                and any(
+                    "no matching keystroke found" in entry.lower()
+                    for entry in action_logs
+                )
+                and not any("suppressed" in entry.lower() for entry in action_logs)
+            ):
+                try:
+                    notify_unmatched_command()
+                except OSError as error:
+                    self.log_state(
+                        "[DCS NOTIFICATION ERROR] Could not show the notice; "
+                        f"check the optional hook and active mission: {error}"
                     )
             self._record_recognition_result(
                 recognition_metadata,

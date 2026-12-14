@@ -152,6 +152,28 @@ class RadioVoiceIntentTests(unittest.TestCase):
 
         self.assertEqual(sent_keys, ["lshift+b"])
 
+    def test_pilot_command_accepts_any_of_its_dcs_categories(self):
+        self.executor.aircraft_model = "F-14A"
+        self.executor.wheel_mapping_supported = False
+        self.executor.enabled_pilot_command_categories = {"Helmet"}
+        self.executor.pilot_command_definitions = {
+            "visor": {
+                "action_id": "pilot.keyboard.visor",
+                "display_name": "Visor",
+                "category": "General",
+                "categories": ["General", "Helmet"],
+                "key": "v",
+            }
+        }
+        sent_keys = []
+        self.executor.send_dcs_key = lambda key: sent_keys.append(key) or True
+
+        self.executor._execute_command_locked("Visor")
+        self.executor.enabled_pilot_command_categories.clear()
+        self.executor._execute_command_locked("Visor")
+
+        self.assertEqual(sent_keys, ["v"])
+
     def test_pilot_command_paraphrases_do_not_fall_back_to_jester_intents(self):
         self.executor.wheel_mapping_supported = True
         self.executor.enabled_pilot_command_categories = {

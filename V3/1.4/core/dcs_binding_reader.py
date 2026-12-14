@@ -1,3 +1,4 @@
+import gettext
 import os
 import re
 from pathlib import Path
@@ -18,6 +19,7 @@ DEFAULT_BINDINGS = {
 }
 
 PILOT_INPUT_DIRECTORIES = {
+    "shared": Path("Mods") / "aircraft" / "F14" / "Input" / "F-14" / "keyboard",
     "ab": Path("Mods") / "aircraft" / "F14" / "Input" / "F-14-Pilot" / "keyboard",
     "bu": Path("Mods") / "aircraft" / "F14" / "Input" / "F-14B-Pilot" / "keyboard",
 }
@@ -111,8 +113,8 @@ def _find_dcs_install_dir() -> Path | None:
     )
     for candidate in candidates:
         if any(
-            (candidate / input_directory / "default.lua").is_file()
-            for input_directory in PILOT_INPUT_DIRECTORIES.values()
+            (candidate / PILOT_INPUT_DIRECTORIES[variant] / "default.lua").is_file()
+            for variant in ("ab", "bu")
         ):
             return candidate
     return None
@@ -233,7 +235,7 @@ def _parse_default_bindings(default_path: Path) -> dict[str, str]:
 
 def _parse_default_pilot_commands(
     default_path: Path,
-) -> tuple[dict[str, tuple[str, list[str]]], set[str]]:
+) -> tuple[dict[str, tuple[tuple[str, ...], list[str]]], set[str]]:
     content = default_path.read_text(encoding="utf-8", errors="ignore")
     bindings = {}
     ambiguous_names = set()
@@ -244,18 +246,29 @@ def _parse_default_pilot_commands(
     for line_match in entry_pattern.finditer(content):
         line = line_match.group(0)
         name_match = re.search(r"\bname\s*=\s*_\(['\"]([^'\"]+)['\"]\)", line)
-        category_match = re.search(
-            r"\bcategory\s*=\s*_\(['\"]([^'\"]+)['\"]\)",
-            line,
-        )
+        category_match = re.search(r"\bcategory\s*=\s*", line)
         if name_match is None:
             continue
         action_name = name_match.group(1).strip()
-        category = category_match.group(1) if category_match else ""
+        categories = ()
+        if category_match:
+            category_value = line[category_match.end():].lstrip()
+            if category_value.startswith("{"):
+                category_value = _extract_table(category_value, 0) or ""
+                categories = tuple(
+                    match.group(2)
+                    for match in re.finditer(
+                        r"_\(\s*(['\"])(.*?)\1\s*\)", category_value
+                    )
+                )
+            else:
+                match = re.match(r"_\(\s*(['\"])(.*?)\1\s*\)", category_value)
+                if match:
+                    categories = (match.group(2),)
         if (
             not action_name
-            or "axis" in category.lower()
-            or category.strip().casefold() == "jester ai"
+            or any("axis" in category.lower() for category in categories)
+            or any(category.strip().casefold() == "jester ai" for category in categories)
             or re.search(r"\baxis\b", action_name, re.IGNORECASE)
         ):
             continue
@@ -270,7 +283,7 @@ def _parse_default_pilot_commands(
         if action_name in bindings:
             ambiguous_names.add(action_name)
         else:
-            bindings[action_name] = (category, combos)
+            bindings[action_name] = (categories, combos)
 
     for action_name in ambiguous_names:
         bindings.pop(action_name, None)
@@ -317,7 +330,7 @@ def _parse_diff_bindings(
 
 
 def _apply_pilot_binding_diff(
-    bindings: dict[str, list[str]],
+    bindings: dict[str, tuple[tuple[str, ...], list[str]]],
     changes: dict[str, dict[str, list[str]]],
     ambiguous_names: set[str],
 ) -> None:
@@ -336,6 +349,58 @@ def _apply_pilot_binding_diff(
             )
         else:
             bindings[action_name] = (bindings[action_name][0], remaining)
+
+
+def _load_pilot_command_defaults(
+    install_dir: Path,
+    variant: str,
+) -> tuple[dict[str, tuple[tuple[str, ...], list[str]]], set[str]]:
+    bindings = {}
+    ambiguous_names = set()
+
+    default_paths = [
+        install_dir / "Config" / "Input" / "Aircrafts" / "common_keyboard_binding.lua",
+        install_dir / PILOT_INPUT_DIRECTORIES["shared"] / "default.lua",
+        install_dir / PILOT_INPUT_DIRECTORIES["ab"] / "default.lua",
+    ]
+    if variant == "bu":
+        default_paths.append(
+            install_dir / PILOT_INPUT_DIRECTORIES["bu"] / "default.lua"
+        )
+
+    for default_path in default_paths:
+        if not default_path.is_file():
+            continue
+        parsed_bindings, parsed_ambiguous_names = _parse_default_pilot_commands(
+            default_path
+        )
+        bindings.update(parsed_bindings)
+        ambiguous_names.update(parsed_ambiguous_names)
+        for action_name in ambiguous_names:
+            bindings.pop(action_name, None)
+
+    return bindings, ambiguous_names
+
+
+def _load_dcs_input_translations(install_dir: Path) -> gettext.NullTranslations:
+    catalog = install_dir / "l10n" / "en" / "LC_MESSAGES" / "input.mo"
+    try:
+        with catalog.open("rb") as file:
+            return gettext.GNUTranslations(file)
+    except (OSError, EOFError, UnicodeError) as error:
+        print(
+            f"[DCS PARSER] Could not load DCS English input translations "
+            f"from {catalog}: {error}. Using untranslated names."
+        )
+        return gettext.NullTranslations()
+
+
+def translate_pilot_categories(categories: list[str]) -> list[str]:
+    install_dir = _find_dcs_install_dir()
+    if install_dir is None:
+        return categories
+    translate = _load_dcs_input_translations(install_dir).gettext
+    return [translate(category) for category in categories]
 
 
 def _apply_binding_diff(
@@ -447,29 +512,19 @@ def load_f14_pilot_commands(
         )
         return None
 
-    default_path = (
-        install_dir / PILOT_INPUT_DIRECTORIES["ab"] / "default.lua"
+    bindings, ambiguous_names = _load_pilot_command_defaults(
+        install_dir,
+        variant,
     )
-    if not default_path.is_file():
+    if not bindings:
         print(
-            f"[DCS PARSER] F-14 Pilot keyboard defaults were not found at "
-            f"{default_path}."
+            "[DCS PARSER] F-14 Pilot keyboard defaults were not found."
         )
         return None
-
-    bindings, ambiguous_names = _parse_default_pilot_commands(default_path)
-    if variant == "bu":
-        variant_default = (
-            install_dir / PILOT_INPUT_DIRECTORIES["bu"] / "default.lua"
-        )
-        if variant_default.is_file():
-            variant_bindings, variant_ambiguous_names = (
-                _parse_default_pilot_commands(variant_default)
-            )
-            bindings.update(variant_bindings)
-            ambiguous_names.update(variant_ambiguous_names)
-            for action_name in ambiguous_names:
-                bindings.pop(action_name, None)
+    translate = _load_dcs_input_translations(install_dir).gettext
+    translated_names = {}
+    for action_name in bindings:
+        translated_names.setdefault(translate(action_name), []).append(action_name)
 
     saved_games_dir = find_dcs_saved_games()
     if saved_games_dir is not None:
@@ -488,19 +543,58 @@ def load_f14_pilot_commands(
 
         for diff_path in diff_paths:
             if diff_path.is_file():
+                changes = {}
+                for name, change in _parse_diff_bindings(
+                    diff_path, binding_names=None
+                ).items():
+                    matches = set(translated_names.get(name, []))
+                    if name in bindings:
+                        matches.add(name)
+                    if len(matches) == 1:
+                        changes[next(iter(matches))] = change
+                    elif len(matches) > 1:
+                        print(
+                            f"[DCS PARSER] Ambiguous pilot binding name "
+                            f"{name!r} in {diff_path}; suppressing affected keys."
+                        )
+                        ambiguous_names.update(matches)
+                        for match in matches:
+                            bindings[match] = (bindings[match][0], [])
                 _apply_pilot_binding_diff(
                     bindings,
-                    _parse_diff_bindings(diff_path, binding_names=None),
+                    changes,
                     ambiguous_names,
                 )
 
-    return {
-        action_name: {
-            "category": category,
+    for translated_name, matches in translated_names.items():
+        conflicting_names = set(matches)
+        if translated_name in bindings:
+            conflicting_names.add(translated_name)
+        if len(conflicting_names) > 1:
+            print(
+                f"[DCS PARSER] Ambiguous translated pilot action "
+                f"{translated_name!r}; suppressing affected keys."
+            )
+            for name in conflicting_names:
+                bindings[name] = (bindings[name][0], [])
+
+    result = {}
+    for action_name, (categories, keys) in bindings.items():
+        translated_categories = [translate(category) for category in categories]
+        command = {
+            "category": translated_categories[0] if translated_categories else "",
+            "categories": translated_categories,
             "key": keys[0] if keys else None,
         }
-        for action_name, (category, keys) in bindings.items()
-    }
+        result[action_name] = command
+        translated_name = translate(action_name)
+        if (
+            translated_name != action_name
+            and translated_name not in bindings
+            and len(translated_names[translated_name]) == 1
+        ):
+            result[translated_name] = command
+    return result
 
 
 def load_f14_pilot_command_categories() -> list[str] | None:
@@ -508,26 +602,19 @@ def load_f14_pilot_command_categories() -> list[str] | None:
     if install_dir is None:
         return None
 
-    default_path = (
-        install_dir / PILOT_INPUT_DIRECTORIES["ab"] / "default.lua"
+    bindings, _ambiguous_names = _load_pilot_command_defaults(
+        install_dir,
+        "bu",
     )
-    if not default_path.is_file():
+    if not bindings:
         return None
-
-    bindings, _ambiguous_names = _parse_default_pilot_commands(default_path)
-    variant_default = (
-        install_dir / PILOT_INPUT_DIRECTORIES["bu"] / "default.lua"
-    )
-    if variant_default.is_file():
-        variant_bindings, _variant_ambiguous_names = (
-            _parse_default_pilot_commands(variant_default)
-        )
-        bindings.update(variant_bindings)
+    translate = _load_dcs_input_translations(install_dir).gettext
 
     return sorted(
         {
-            category
-            for category, _keys in bindings.values()
+            translate(category)
+            for categories, _keys in bindings.values()
+            for category in categories
             if category
         },
         key=str.casefold,

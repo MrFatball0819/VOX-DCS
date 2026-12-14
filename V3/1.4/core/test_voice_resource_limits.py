@@ -78,6 +78,8 @@ class VoiceResourceLimitTests(unittest.TestCase):
                 main.JesterAssistantApp.load_ics_config(app)
                 self.assertEqual(app.cpu_inference_threads, 6)
                 self.assertEqual(app.ollama_cpu_threads, 6)
+                self.assertFalse(app.dcs_notification_enabled)
+                app.dcs_notification_enabled = True
                 app.cpu_inference_threads = 8
                 app.ollama_cpu_threads = 2
                 main.JesterAssistantApp.save_ics_config(app)
@@ -85,10 +87,12 @@ class VoiceResourceLimitTests(unittest.TestCase):
                 self.assertEqual(saved["cpu_inference_threads"], 8)
                 self.assertEqual(saved["ollama_cpu_threads"], 2)
                 self.assertEqual(saved["other_setting"], "preserved")
+                self.assertTrue(saved["dcs_notification_enabled"])
                 app.cpu_inference_threads = 4
                 app.ollama_cpu_threads = 4
                 main.JesterAssistantApp.load_ics_config(app)
                 self.assertEqual((app.cpu_inference_threads, app.ollama_cpu_threads), (8, 2))
+                self.assertTrue(app.dcs_notification_enabled)
 
     def test_invalid_ollama_thread_limit_falls_back_to_saved_asr_limit(self):
         import json

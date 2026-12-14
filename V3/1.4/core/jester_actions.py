@@ -265,6 +265,7 @@ class DCSActionExecutor:
                 "action_id": f"pilot.keyboard.{action_id}",
                 "display_name": display_name,
                 "category": command["category"],
+                "categories": command.get("categories", [command["category"]]),
                 "key": command["key"],
             }
             self.pilot_command_definitions[normalized_name] = (
@@ -279,6 +280,12 @@ class DCSActionExecutor:
                 + ", ".join(sorted(ambiguous_phrases))
                 + "."
             )
+
+    def _pilot_category_enabled(self, command):
+        categories = command.get("categories", [command["category"]])
+        return bool(
+            set(categories) & getattr(self, "enabled_pilot_command_categories", set())
+        )
 
     def _matches_pilot_command_words(self, text):
         query_words = set(self._normalize_menu_phrase(text).split())
@@ -404,8 +411,7 @@ class DCSActionExecutor:
             terms.extend(
                 command["display_name"]
                 for command in self.pilot_command_keys.values()
-                if command["category"]
-                in self.enabled_pilot_command_categories
+                if self._pilot_category_enabled(command)
             )
             return terms
 
@@ -452,8 +458,7 @@ class DCSActionExecutor:
         pilot_command = self._matches_pilot_command_words(normalized_text)
         return bool(
             pilot_command
-            and pilot_command["category"]
-            in self.enabled_pilot_command_categories
+            and self._pilot_category_enabled(pilot_command)
         )
 
     def get_whisper_retry_terms(self, transcript, domain=None):
@@ -3155,11 +3160,7 @@ class DCSActionExecutor:
             {},
         ).get(control_text)
         if pilot_command is not None:
-            if pilot_command["category"] not in getattr(
-                self,
-                "enabled_pilot_command_categories",
-                set(),
-            ):
+            if not self._pilot_category_enabled(pilot_command):
                 self._log(
                     f"[ACTION] -> Pilot command category "
                     f"{pilot_command['category']!r} is not enabled; "
