@@ -66,13 +66,16 @@ it, delete only `vox_dcs_notifications.lua` from `Scripts\Hooks` and restart
 DCS. The toggle is saved in `%LOCALAPPDATA%\VOX-DCS\config.json`.
 
 The hook listens on local UDP port 47871 only while a mission is running and
-not paused. It accepts only a fixed event, never speech or executable commands; local
-processes can nevertheless send that event because it is not authenticated.
+not paused, checking for events at most 36 times per second. It accepts only a
+fixed event, never speech or executable commands; local processes can
+nevertheless send that event because it is not authenticated.
 Failures to reach the hook are reported in VOX-DCS's activity log. A basic
 display prototype and a direct test event through the completed hook were
-tested in one single-player session; full voice-to-display operation,
-multiplayer, VR, fullscreen behavior, and integrity-check compatibility still
-require testing. A Saved Games hook is not a guarantee of IC compatibility.
+tested in one single-player session. Rudder sticking was reported with the
+hook installed; the updated window lifecycle is experimental and needs
+in-game testing. Full voice-to-display operation, multiplayer, VR, fullscreen
+behavior, and integrity-check compatibility also require testing. A Saved
+Games hook is not a guarantee of IC compatibility.
 
 The ZIP contains a large single-file executable; first launch takes longer
 because it extracts its runtime to a temporary folder. Allow additional disk

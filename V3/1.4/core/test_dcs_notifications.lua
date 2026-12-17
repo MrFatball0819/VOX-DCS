@@ -1,20 +1,39 @@
 local now, callbacks = 0, nil
 local pending, replies, sockets = {}, {}, {}
-local window = {visible = false, destroyed = false}
-function window:setSkin(_) end
-function window:setHasCursor(_) end
-function window:insertWidget(_) end
-function window:setVisible(value) self.visible = value end
-function window:destroy() self.destroyed = true end
+local receive_calls = 0
+local windows = {}
+local label_skin
 
 package.preload.Window = function()
-    return {new = function() return window end}
+    return {new = function()
+        local window = {visible = false, destroyed = false}
+        function window:setSkin(_) end
+        function window:setHasCursor(_) end
+        function window:insertWidget(_) end
+        function window:setVisible(value) self.visible = value end
+        function window:destroy() self.destroyed = true end
+        table.insert(windows, window)
+        return window
+    end}
 end
 package.preload.Static = function()
-    return {new = function() return {setBounds = function() end} end}
+    return {new = function()
+        return {
+            setBounds = function() end,
+            setSkin = function(_, skin) label_skin = skin end,
+        }
+    end}
 end
 package.preload.Skin = function()
-    return {windowSkinChatMin = function() return {} end}
+    return {
+        windowSkinChatMin = function() return {} end,
+        staticSkin = function()
+            return {skinData = {states = {released = {{text = {}}}}}}
+        end,
+    }
+end
+package.preload.Size = function()
+    return {new = function(width, height) return {width, height} end}
 end
 package.preload.socket = function()
     return {udp = function()
@@ -26,6 +45,7 @@ package.preload.socket = function()
             return 1
         end
         function udp:receivefrom(_)
+            receive_calls = receive_calls + 1
             local message = table.remove(pending, 1)
             if message then return message, "127.0.0.1", 12345 end
             return nil, "timeout"
@@ -46,23 +66,52 @@ log = {ERROR = 1, write = function(_, _, message) error(message) end}
 
 dofile(arg[1])
 callbacks.onSimulationStart()
-assert(not window.visible)
+assert(#windows == 0)
 table.insert(pending, "unexpected")
 callbacks.onSimulationFrame()
-assert(not window.visible and #replies == 0)
+assert(#windows == 0 and #replies == 0)
+table.insert(pending, "VOX_DCS_UNMATCHED_V1")
+local calls_before = receive_calls
+now = 1 / 72
+callbacks.onSimulationFrame()
+assert(#windows == 0 and receive_calls == calls_before)
+now = 1 / 36 + 0.001
+callbacks.onSimulationFrame()
+assert(#windows == 1 and windows[1].visible and replies[1] == "VOX_DCS_SHOWN_V1")
+local text_skin = label_skin.skinData.states.released[1].text
+assert(text_skin.color == "0xffffffff" and text_skin.shadowColor == "0x000000ff")
+now = 0.1
 table.insert(pending, "VOX_DCS_UNMATCHED_V1")
 callbacks.onSimulationFrame()
-assert(window.visible and replies[1] == "VOX_DCS_SHOWN_V1")
-now = 4
+assert(#windows == 1 and #replies == 2)
+now = 4.05
 callbacks.onSimulationFrame()
-assert(not window.visible)
+assert(windows[1].visible and not windows[1].destroyed)
+now = 4.1
+callbacks.onSimulationFrame()
+assert(not windows[1].visible and windows[1].destroyed)
 callbacks.onSimulationPause()
-assert(sockets[1].closed and not window.visible)
+assert(sockets[1].closed and #windows == 1)
 callbacks.onSimulationResume()
 assert(#sockets == 2)
 table.insert(pending, "VOX_DCS_UNMATCHED_V1")
 callbacks.onSimulationFrame()
-assert(window.visible and #replies == 2)
+assert(#windows == 2 and windows[2].visible and #replies == 3)
+calls_before = receive_calls
+for frame = 1, 72 do
+    now = 4.1 + frame / 72
+    callbacks.onSimulationFrame()
+end
+assert(receive_calls - calls_before <= 36)
+callbacks.onSimulationPause()
+assert(sockets[2].closed and windows[2].destroyed)
+callbacks.onSimulationResume()
+assert(#sockets == 3)
+table.insert(pending, "VOX_DCS_UNMATCHED_V1")
+callbacks.onSimulationFrame()
+assert(#windows == 3 and windows[3].visible)
 callbacks.onSimulationStop()
-assert(window.destroyed and sockets[2].closed)
+assert(windows[3].destroyed and sockets[3].closed)
+callbacks.onSimulationResume()
+assert(#sockets == 3)
 print("DCS notification hook tests passed")
