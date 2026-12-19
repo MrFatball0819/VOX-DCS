@@ -2,6 +2,7 @@ local Window = require("Window")
 local Static = require("Static")
 local Skin = require("Skin")
 local Size = require("Size")
+local dxgui = require("dxgui")
 local socket = require("socket")
 
 local host = "127.0.0.1"
@@ -34,15 +35,17 @@ end
 
 local function show_window()
     if not window then
-        window = Window.new(30, 80, 600, 45)
+        local screen_width = dxgui.GetScreenSize()
+        window = Window.new(math.floor((screen_width - 600) / 2), 160, 600, 45)
         window:setSkin(Skin.windowSkinChatMin())
         window:setHasCursor(false)
         local label = Static.new("VOX-DCS - Command not recognized. Please try again.")
         local label_skin = Skin.staticSkin()
         local text_skin = label_skin.skinData.states.released[1].text
-        text_skin.color = "0xffffffff"
+        text_skin.color = "0xff2020ff"
         text_skin.shadowColor = "0x000000ff"
         text_skin.shadowOffset = Size.new(1, 1)
+        text_skin.horzAlign.type = "center"
         label:setSkin(label_skin)
         label:setBounds(5, 5, 590, 35)
         window:insertWidget(label)

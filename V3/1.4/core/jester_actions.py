@@ -3262,6 +3262,9 @@ class DCSActionExecutor:
         if self._handle_coordinate_input(text):
             return
 
+        if self._handle_radio_channel_input(text):
+            return
+
         active_menu = next(
             (
                 action
@@ -3569,6 +3572,91 @@ class DCSActionExecutor:
         if len(major_digits) != 3 or len(fractional_digits) != 3:
             return None
         return major_digits, fractional_digits
+
+    def _handle_radio_channel_input(self, text):
+        action_id = "radio.arc_182.select_channel"
+        action = self.menu_actions.get(action_id)
+        if action is None:
+            return False
+        words = text.split()
+        active = (
+            self.current_menu_route == action["route"]
+            and not text.startswith("jester ")
+        )
+        if not active and not {"radio", "channel"}.issubset(words):
+            return False
+        if active and "radio" not in words and "channel" not in words:
+            if not all(word.isdigit() or word in {
+                "nine", "ten", "eleven", "twelve", "thirteen", "fourteen",
+                "sixteen", "seventeen", "eighteen", "nineteen",
+            } for word in words):
+                return False
+
+        value_text = " ".join(
+            word for word in words
+            if word not in {
+                "jester", "please", "hey", "just", "set", "select", "change",
+                "to", "the", "radio", "channel",
+            }
+        )
+        if not value_text:
+            return False
+        spoken_values = (
+            "one", "two", "three", "four", "five", "six", "seven", "eight",
+            "nine", "ten", "eleven", "twelve", "thirteen", "fourteen",
+            "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty",
+            "twenty one", "twenty two", "twenty three", "twenty four",
+            "twenty five", "twenty six", "twenty seven", "twenty eight",
+            "twenty nine", "thirty",
+        )
+        numbers = {
+            self._normalize_menu_phrase(spoken): number
+            for number, spoken in enumerate(spoken_values, 1)
+        }
+        if not re.search(r"\d", value_text) and not any(
+            word in value_text.split()
+            for number_text in numbers
+            for word in number_text.split()
+            if not word.isdigit()
+        ):
+            return False
+        if value_text.isdigit():
+            channel = int(value_text)
+        else:
+            channel = numbers.get(value_text)
+        if channel is None or not 1 <= channel <= 30:
+            self._log(
+                "[ACTION] -> Radio channel must be a single number from 1 to 30; "
+                "command suppressed."
+            )
+            return True
+
+        bank_slot = (channel - 1) // 5 + 3
+        channel_slot = (channel - 1) % 5 + 1
+        missing = [
+            slot for slot in (bank_slot, channel_slot)
+            if not self.dcs_keys.get(str(slot))
+        ]
+        if missing:
+            self._log(
+                "[ACTION] -> Radio channel selection suppressed; no keyboard "
+                f"binding is configured for slot(s) {missing}."
+            )
+            return True
+        self._record_selected_action(action_id, "radio_channel_number")
+        if not active:
+            self.current_menu_route = None
+            self._navigate_to_menu_action(action_id)
+            if self.current_menu_route != action["route"]:
+                return True
+        for slot in (bank_slot, channel_slot):
+            if not self.send_dcs_key(self.dcs_keys[str(slot)]):
+                self.current_menu_route = None
+                return True
+            time.sleep(self.MENU_KEY_INTERVAL)
+        self.current_menu_route = None
+        self._log(f"[ACTION] -> Selected radio channel {channel}.")
+        return True
 
     def _handle_manual_frequency_input(self, text):
         action_id = next(

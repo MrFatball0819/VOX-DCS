@@ -5,8 +5,12 @@ local windows = {}
 local label_skin
 
 package.preload.Window = function()
-    return {new = function()
-        local window = {visible = false, destroyed = false}
+    return {new = function(x, y, width, height)
+        local window = {
+            visible = false,
+            destroyed = false,
+            bounds = {x, y, width, height},
+        }
         function window:setSkin(_) end
         function window:setHasCursor(_) end
         function window:insertWidget(_) end
@@ -28,12 +32,16 @@ package.preload.Skin = function()
     return {
         windowSkinChatMin = function() return {} end,
         staticSkin = function()
-            return {skinData = {states = {released = {{text = {}}}}}}
+            return {skinData = {states = {released = {{text = {horzAlign = {}}}}}}}
         end,
     }
 end
 package.preload.Size = function()
     return {new = function(width, height) return {width, height} end}
+end
+local screen_width = 1920
+package.preload.dxgui = function()
+    return {GetScreenSize = function() return screen_width, 1080 end}
 end
 package.preload.socket = function()
     return {udp = function()
@@ -78,8 +86,10 @@ assert(#windows == 0 and receive_calls == calls_before)
 now = 1 / 36 + 0.001
 callbacks.onSimulationFrame()
 assert(#windows == 1 and windows[1].visible and replies[1] == "VOX_DCS_SHOWN_V1")
+assert(windows[1].bounds[1] == 660 and windows[1].bounds[2] == 160)
 local text_skin = label_skin.skinData.states.released[1].text
-assert(text_skin.color == "0xffffffff" and text_skin.shadowColor == "0x000000ff")
+assert(text_skin.color == "0xff2020ff" and text_skin.shadowColor == "0x000000ff")
+assert(text_skin.horzAlign.type == "center")
 now = 0.1
 table.insert(pending, "VOX_DCS_UNMATCHED_V1")
 callbacks.onSimulationFrame()
@@ -94,9 +104,11 @@ callbacks.onSimulationPause()
 assert(sockets[1].closed and #windows == 1)
 callbacks.onSimulationResume()
 assert(#sockets == 2)
+screen_width = 2560
 table.insert(pending, "VOX_DCS_UNMATCHED_V1")
 callbacks.onSimulationFrame()
 assert(#windows == 2 and windows[2].visible and #replies == 3)
+assert(windows[2].bounds[1] == 980 and windows[2].bounds[2] == 160)
 calls_before = receive_calls
 for frame = 1, 72 do
     now = 4.1 + frame / 72

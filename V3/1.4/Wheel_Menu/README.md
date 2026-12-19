@@ -5,6 +5,10 @@ names from DCS telemetry are mapped to a folder by the application; only that
 folder's JSON files are loaded.
 
 - `F-14A-B/` contains the current shared F-14A and standard F-14B mapping.
+- ARC-182 radio channel commands such as "Jester set radio channel 3" select
+  channels 1–30 directly. Slots 1 and 2 are previous and next channel; the
+  channel banks occupy slots 3–8, and each bank's five channels occupy slots
+  1–5. Say "select channel radio" without a number to open the menu instead.
 - Within its Radar tree, `radar_stt_active` variants are selected when ANT_TRK
   (11503) is greater than zero. RDROT (11504) remains diagnostic telemetry and
   does not affect lock state because it can pulse during an acquired lock. This

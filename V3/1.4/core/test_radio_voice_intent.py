@@ -452,6 +452,82 @@ class RadioVoiceIntentTests(unittest.TestCase):
                         + [f"SLOT_{slot}" for slot in route],
                     )
 
+    def test_radio_channel_number_selects_confirmed_bank_and_channel(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        cases = (
+            ("jester set radio channel channel 3", 3, 3),
+            ("jester select radio channel 5", 3, 5),
+            ("jester set radio channel six", 4, 1),
+            ("jester set radio channel nine", 4, 4),
+            ("jester set radio channel nineteen", 6, 4),
+            ("jester set radio channel twenty one", 7, 1),
+            ("jester set radio channel 30", 8, 5),
+        )
+        with patch("jester_actions.time.sleep"), patch(
+            "jester_actions.urllib.request.urlopen"
+        ) as urlopen:
+            for transcript, bank, slot in cases:
+                with self.subTest(transcript=transcript):
+                    sent = []
+                    self.executor.send_dcs_key = lambda key: sent.append(key) or True
+                    self.executor.current_menu_route = None
+                    self.executor.execute_command(transcript)
+                    self.assertEqual(
+                        sent,
+                        ["CLOSE", "MENU", "MENU", "SLOT_1", "SLOT_5",
+                         f"SLOT_{bank}", f"SLOT_{slot}"],
+                    )
+                    self.assertIsNone(self.executor.current_menu_route)
+            self.executor.current_menu_route = [1, 5]
+            sent.clear()
+            self.executor.execute_command("channel 3")
+            self.assertEqual(sent, ["SLOT_3", "SLOT_3"])
+            self.assertIsNone(self.executor.current_menu_route)
+            for channel in range(1, 31):
+                with self.subTest(channel=channel):
+                    sent.clear()
+                    self.executor.execute_command(f"radio channel {channel}")
+                    self.assertEqual(
+                        sent[-2:],
+                        [f"SLOT_{(channel - 1) // 5 + 3}",
+                         f"SLOT_{(channel - 1) % 5 + 1}"],
+                    )
+        urlopen.assert_not_called()
+
+    def test_invalid_radio_channel_requests_do_not_send_keys(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        sent = []
+        logs = []
+        self.executor.send_dcs_key = lambda key: sent.append(key) or True
+        self.executor._log = logs.append
+        with patch("jester_actions.time.sleep"), patch(
+            "jester_actions.urllib.request.urlopen"
+        ) as urlopen:
+            for transcript in (
+                "jester set radio channel 0",
+                "jester set radio channel 31",
+                "jester set radio channel 3 and 4",
+            ):
+                with self.subTest(transcript=transcript):
+                    self.executor.current_menu_route = None
+                    self.executor.execute_command(transcript)
+                    self.assertEqual(sent, [])
+            del self.executor.dcs_keys["3"]
+            self.executor.execute_command("jester set radio channel 3")
+        self.assertEqual(sent, [])
+        self.assertTrue(any("binding" in message for message in logs))
+        urlopen.assert_not_called()
+
     def test_active_scan_elevation_menu_resolves_its_altitude_option(self):
         self.executor.wheel_mapping_supported = True
         self.executor.dcs_keys = {
