@@ -282,6 +282,10 @@ menu identifies an option.
 RWS and Hot RWS remain separate, and an unsupported qualifier such as “RWS
 auto” is not silently discarded. Strict wheel intents still require their
 option phrase, allowing equivalent acronym wording.
+Generic on/off options require their specific menu context or an unambiguous
+tracked active menu; “radar off” alone does not mean IFF off. A generic
+submenu name also cannot override a conflicting spoken acronym, so “select
+HRWS mode” does not open TACAN's Select Mode menu.
 
 Recognized relative TID range requests such as “next higher TID range” are
 suppressed, including in the active TID range menu, because the command

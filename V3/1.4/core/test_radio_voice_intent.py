@@ -2382,6 +2382,102 @@ class RadioVoiceIntentTests(unittest.TestCase):
                     self.executor._resolve_menu_action(transcript), forbidden_ids
                 )
 
+    def test_hrws_mode_does_not_open_an_unrelated_select_mode_menu(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        sent = []
+        self.executor.send_dcs_key = lambda key: sent.append(key) or True
+        with patch("jester_actions.time.sleep"), patch(
+            "jester_actions.urllib.request.urlopen",
+            side_effect=[
+                ollama_response({"action_id": "radar.wvr.hot_rws"}),
+                ollama_response({"verdict": "match"}),
+            ],
+        ) as urlopen:
+            self.executor.execute_command(
+                "select HRWS mode", allow_intent_model=False
+            )
+            self.assertEqual(sent, [])
+            self.executor.execute_command("select HRWS mode")
+        self.assertEqual(urlopen.call_count, 2)
+        self.assertEqual(
+            self.executor.last_command_diagnostics["selected_action_id"],
+            "radar.wvr.hot_rws",
+        )
+        self.assertEqual(sent, [
+            "CLOSE", "MENU", "MENU", "SLOT_2", "SLOT_2", "SLOT_1",
+        ])
+
+        for transcript in ("select mode", "select HRWS TACAN mode"):
+            with self.subTest(transcript=transcript):
+                self.assertIsNone(self.executor._resolve_explicit_submenu(transcript))
+
+        sent.clear()
+        with patch("jester_actions.time.sleep"), patch(
+            "jester_actions.urllib.request.urlopen"
+        ) as urlopen:
+            self.executor.execute_command("select TACAN mode")
+        urlopen.assert_not_called()
+        self.assertEqual(
+            self.executor.last_command_diagnostics["selected_action_id"],
+            "navigation.tacan.select_mode",
+        )
+
+    def test_generic_on_off_options_require_specific_context(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        self.assertNotIn(
+            "radar off", self.executor.menu_actions["radar.iff.master_mode.off"]["phrases"]
+        )
+        self.assertNotIn(
+            "radio off", self.executor.menu_actions["radio.datalink.mode_off"]["phrases"]
+        )
+        for transcript in ("radar off", "Jester radar off", "radio off"):
+            with self.subTest(transcript=transcript):
+                sent = []
+                self.executor.send_dcs_key = lambda key: sent.append(key) or True
+                self.executor.current_menu_route = None
+                with patch("jester_actions.time.sleep"), patch(
+                    "jester_actions.urllib.request.urlopen",
+                    side_effect=[
+                        ollama_response({"action_id": "radar.iff.master_mode.off"}),
+                        ollama_response({"verdict": "match"}),
+                    ],
+                ):
+                    self.executor.execute_command(transcript)
+                self.assertEqual(sent, [])
+                self.assertIsNone(
+                    self.executor.last_command_diagnostics["selected_action_id"]
+                )
+
+        action_id = "radar.iff.master_mode.off"
+        with patch.object(
+            self.executor, "_retrieve_local_intent_candidates",
+            return_value=[(action_id, self.executor.menu_actions[action_id])],
+        ), patch(
+            "jester_actions.urllib.request.urlopen",
+            return_value=ollama_response({"action_id": action_id}),
+        ) as urlopen:
+            self.assertIsNone(
+                self.executor._resolve_menu_intent_with_llm("radar off")
+            )
+        self.assertEqual(urlopen.call_count, 1)
+
+        for transcript in ("IFF off", "IFF master mode off"):
+            with self.subTest(transcript=transcript):
+                self.executor.current_menu_route = None
+                self.assertEqual(self.executor._resolve_menu_action(transcript), action_id)
+        self.executor.current_menu_route = [2, 1, 8, 2]
+        self.assertEqual(self.executor._resolve_menu_action("radar off"), action_id)
+
     def test_tws_mode_defaults_to_auto_and_honors_explicit_modes(self):
         for transcript, slot, action_id in (
             ("Jester select TWS", 2, "radar.settings.tws_auto"),

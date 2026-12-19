@@ -801,7 +801,8 @@ class DCSActionExecutor:
                     )
                 }
                 if domain and not requires_deep_context:
-                    phrases.add(f"{domain} {normalized_label}")
+                    if not self._is_generic_state_label(normalized_label):
+                        phrases.add(f"{domain} {normalized_label}")
                     contexts.add(domain)
                 toggle_label = node.get("toggle_label")
                 normalized_toggle_label = (
@@ -1474,6 +1475,34 @@ class DCSActionExecutor:
                 action_ids.remove(alternate)
         return action_ids
 
+    @classmethod
+    def _is_generic_state_label(cls, label):
+        label_words = set(
+            cls._normalize_local_intent_acronyms(label).split()
+        ) - cls.LOCAL_INTENT_NON_DECISIVE_WORDS
+        return label_words in ({"on"}, {"off"})
+
+    def _has_generic_state_context(self, text, action):
+        if not self._is_generic_state_label(action["label"]):
+            return True
+
+        normalized_text = self._normalize_local_intent_acronyms(text)
+        if (
+            self.current_menu_route == action["route"][:-1]
+            and not normalized_text.startswith("jester ")
+        ):
+            return True
+
+        ignored_words = self.LOCAL_INTENT_NON_DECISIVE_WORDS | {
+            "on", "off", action["domain"],
+        }
+        spoken_context = set(normalized_text.split()) - ignored_words
+        parent_labels = action["menu_path"].split(" > ")[-3:-1]
+        parent_context = set(
+            self._normalize_local_intent_acronyms(" ".join(parent_labels)).split()
+        ) - ignored_words
+        return bool(spoken_context & parent_context)
+
     def _resolve_menu_action(self, text):
         normalized_text = self._normalize_menu_phrase(text)
         self._last_intent_resolution_score = 0.0
@@ -1657,6 +1686,8 @@ class DCSActionExecutor:
         exact_matches = []
         for action_id, action in self.menu_actions.items():
             if explicit_domains and action["domain"] not in explicit_domains:
+                continue
+            if not self._has_generic_state_context(text, action):
                 continue
             exact_phrases = (
                 action["phrases"]
@@ -1915,6 +1946,11 @@ class DCSActionExecutor:
     def _resolve_explicit_submenu(self, text):
         normalized_text = self._normalize_menu_phrase(text)
         words = normalized_text.split()
+        anchor_words = (
+            set(self._normalize_local_intent_acronyms(text).split())
+            - self._local_intent_non_decisive_words()
+        )
+        spoken_acronyms = anchor_words & LOCAL_INTENT_ACRONYMS.keys()
         explicit_domains = {
             action["domain"]
             for action in self.menu_actions.values()
@@ -1929,6 +1965,24 @@ class DCSActionExecutor:
             if action["type"] != "sub_wheel":
                 continue
             if explicit_domains and action["domain"] not in explicit_domains:
+                continue
+            action_words = {
+                word
+                for phrase in action["phrases"] | action.get("intent_synonyms", set())
+                for word in self._normalize_local_intent_acronyms(phrase).split()
+            }
+            if not spoken_acronyms.issubset(action_words):
+                continue
+            if anchor_words and not anchor_words.intersection(action_words):
+                continue
+            if (
+                not anchor_words
+                and not explicit_domains
+                and (
+                    normalized_text.startswith("jester ")
+                    or self.current_menu_route != action["route"][:-1]
+                )
+            ):
                 continue
             label_words = action["label"].split()
             identifying_words = [
@@ -2033,6 +2087,8 @@ class DCSActionExecutor:
 
     def _has_explicit_leaf_selection(self, text, action):
         if action["type"] != "leaf":
+            return False
+        if not self._has_generic_state_context(text, action):
             return False
 
         transcript_words = set(self._normalize_menu_phrase(text).split())
@@ -2602,6 +2658,12 @@ class DCSActionExecutor:
                 )
                 return None
             action = self.menu_actions[action_id]
+            if not self._has_generic_state_context(text, action):
+                self._log(
+                    "[PARSER] Local intent suggestion rejected: the on/off "
+                    "option's menu context was not specified."
+                )
+                return None
             spoken_words = set(
                 re.sub(
                     r"^jester\s+", "",
@@ -3007,6 +3069,8 @@ class DCSActionExecutor:
                 single_countermeasure_action
                 and action_id != single_countermeasure_action
             ):
+                continue
+            if not self._has_generic_state_context(original_text, action):
                 continue
             # Parent menus are navigation context, not executable semantic intents.
             # They remain available through explicit submenu routing above, but should
