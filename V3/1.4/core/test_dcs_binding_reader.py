@@ -108,6 +108,48 @@ class PilotCommandBindingTests(unittest.TestCase):
         )
         self.assertNotIn("Pitch Axis", commands)
 
+    def test_jester_shortcuts_apply_diff_and_exclude_menu_and_context_controls(self):
+        with self.default_path.open("a", encoding="utf-8") as file:
+            file.write(
+                "\n{ combos = {{ key = 'N' }}, name = _('Nav - Next Waypoint'), "
+                "category = _('Jester AI') },\n"
+                "{ combos = {}, name = _('Radar - VSL High'), "
+                "category = _('Jester AI') },\n"
+                "{ combos = {{ key = 'P' }}, name = _('Nav - Previous Waypoint'), "
+                "category = _('Jester AI') },\n"
+                "{ combos = {{ key = 'A' }}, name = _('Toggle Menu'), "
+                "category = _('Jester AI') },\n"
+                "{ combos = {{ key = 'B' }}, name = _('Jester Context Action HOLD "
+                "(button, direct bind)'), category = _('Jester AI') },\n"
+                "{ combos = {{ key = 'C' }}, name = _('Jester Menu Left'), "
+                "category = _('Jester AI') },\n"
+            )
+        diff_path = (
+            self.saved_games_directory / "Config" / "Input" / "F-14"
+            / "keyboard" / "Keyboard.diff.lua"
+        )
+        with diff_path.open("a", encoding="utf-8") as file:
+            file.write(
+                '\n["5"] = {["name"] = "Nav - Next Waypoint", '
+                '["added"] = {{["key"] = "J"}}, '
+                '["removed"] = {{["key"] = "N"}}},\n'
+                '["6"] = {["name"] = "Nav - Previous Waypoint", '
+                '["removed"] = {{["key"] = "P"}}},\n'
+            )
+        with (
+            patch("dcs_binding_reader._find_dcs_install_dir", return_value=self.install_directory),
+            patch("dcs_binding_reader.find_dcs_saved_games", return_value=self.saved_games_directory),
+        ):
+            commands = dcs_binding_reader.load_f14_jester_shortcuts("F-14A")
+            pilot_commands = dcs_binding_reader.load_f14_pilot_commands("F-14A")
+        self.assertEqual(commands["Nav - Next Waypoint"]["key"], "j")
+        self.assertIsNone(commands["Radar - VSL High"]["key"])
+        self.assertIsNone(commands["Nav - Previous Waypoint"]["key"])
+        self.assertNotIn("Toggle Menu", commands)
+        self.assertNotIn("Jester Menu Left", commands)
+        self.assertFalse(any("Context Action" in name for name in commands))
+        self.assertNotIn("Nav - Next Waypoint", pilot_commands)
+
     def test_pilot_command_categories_include_unbound_discrete_actions(self):
         with patch(
             "dcs_binding_reader._find_dcs_install_dir",

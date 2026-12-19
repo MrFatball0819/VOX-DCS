@@ -616,6 +616,51 @@ class F14JesterGUI(ctk.CTk):
             row=8, column=0, columnspan=2, padx=15, pady=10, sticky="w"
         )
 
+        model_frame = ctk.CTkFrame(content, fg_color="transparent")
+        model_frame.grid(
+            row=9, column=0, columnspan=2, padx=15, pady=10, sticky="ew"
+        )
+        model_frame.grid_columnconfigure(1, weight=1)
+        ctk.CTkLabel(
+            model_frame,
+            text="Ollama intent model:",
+            font=ctk.CTkFont(weight="bold"),
+        ).grid(row=0, column=0, padx=(0, 10), sticky="w")
+        self.ollama_model_menu = ctk.CTkOptionMenu(
+            model_frame,
+            values=["Loading models..."],
+            command=self._ollama_intent_model_changed,
+            width=360,
+            state="disabled",
+        )
+        self.ollama_model_menu.grid(row=0, column=1, padx=(0, 10), sticky="ew")
+        self.ollama_model_refresh_button = ctk.CTkButton(
+            model_frame,
+            text="Refresh",
+            width=90,
+            command=self.on_refresh_ollama_models,
+        )
+        self.ollama_model_refresh_button.grid(row=0, column=2, sticky="e")
+        self.ollama_model_status = ctk.CTkLabel(
+            model_frame,
+            text="Checking installed Ollama models...",
+            text_color="gray",
+            anchor="w",
+            justify="left",
+            wraplength=680,
+        )
+        self.ollama_model_status.grid(
+            row=1, column=0, columnspan=3, pady=(5, 0), sticky="ew"
+        )
+        ctk.CTkLabel(
+            model_frame,
+            text="Model changes apply to new commands. Some models use remote services.",
+            text_color="gray",
+            anchor="w",
+            justify="left",
+            wraplength=680,
+        ).grid(row=2, column=0, columnspan=3, pady=(2, 0), sticky="ew")
+
         self.training_recordings_switch = ctk.CTkSwitch(
             content,
             text="Record all voice samples for ASR training (success / failure)",
@@ -624,7 +669,7 @@ class F14JesterGUI(ctk.CTk):
             offvalue=0,
         )
         self.training_recordings_switch.grid(
-            row=9, column=0, columnspan=2, padx=15, pady=(10, 0), sticky="w"
+            row=10, column=0, columnspan=2, padx=15, pady=(10, 0), sticky="w"
         )
 
         ctk.CTkLabel(
@@ -639,7 +684,7 @@ class F14JesterGUI(ctk.CTk):
             justify="left",
             wraplength=680,
         ).grid(
-            row=10, column=0, columnspan=2, padx=15, pady=(10, 0), sticky="ew"
+            row=11, column=0, columnspan=2, padx=15, pady=(10, 0), sticky="ew"
         )
 
         self.lbl_recognition_status = ctk.CTkLabel(
@@ -651,7 +696,7 @@ class F14JesterGUI(ctk.CTk):
             wraplength=680,
         )
         self.lbl_recognition_status.grid(
-            row=11, column=0, columnspan=2, padx=15, pady=10, sticky="ew"
+            row=12, column=0, columnspan=2, padx=15, pady=10, sticky="ew"
         )
         self.lbl_recognition_data = ctk.CTkLabel(
             content,
@@ -669,7 +714,7 @@ class F14JesterGUI(ctk.CTk):
             wraplength=680,
         )
         self.lbl_recognition_data.grid(
-            row=12, column=0, columnspan=2, padx=15, pady=(10, 5), sticky="ew"
+            row=13, column=0, columnspan=2, padx=15, pady=(10, 5), sticky="ew"
         )
         self.dcs_notification_switch = ctk.CTkSwitch(
             content,
@@ -679,7 +724,7 @@ class F14JesterGUI(ctk.CTk):
             offvalue=0,
         )
         self.dcs_notification_switch.grid(
-            row=13, column=0, columnspan=2, padx=15, pady=10, sticky="w"
+            row=14, column=0, columnspan=2, padx=15, pady=10, sticky="w"
         )
 
     def _open_voice_corrections_editor(self):
@@ -898,6 +943,20 @@ class F14JesterGUI(ctk.CTk):
         self.on_llm_intent_fallback_changed(
             self.ollama_llm_fallback_switch.get() == 1
         )
+
+    def set_ollama_model_options(self, models, selected):
+        values = [selected] + [model for model in models if model != selected]
+        self.ollama_model_menu.configure(values=values, state="normal")
+        self.ollama_model_menu.set(selected)
+
+    def _ollama_intent_model_changed(self, model):
+        self.on_ollama_intent_model_changed(model)
+
+    def on_ollama_intent_model_changed(self, _model):
+        pass
+
+    def on_refresh_ollama_models(self):
+        pass
 
     def _training_recordings_changed(self):
         self.on_training_recordings_changed(

@@ -3,7 +3,9 @@ import sys
 import json
 import threading
 from datetime import datetime, timezone
+from http.client import HTTPException
 from pathlib import Path
+from queue import Empty, Queue
 
 if sys.stderr is None:  # Windowed builds have no console for download progress.
     os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
@@ -56,6 +58,7 @@ class JesterAssistantApp(F14JesterGUI):
         self.start_ollama_with_app = False
         self.download_ollama_model = False
         self.enable_ollama_intent_fallback = True
+        self.ollama_intent_model = DCSActionExecutor.INTENT_MODEL
         self.record_training_audio = False
         self.dcs_notification_enabled = False
         self.enabled_pilot_command_categories = []
@@ -66,6 +69,7 @@ class JesterAssistantApp(F14JesterGUI):
         self.microphone_boost_db = 0
         self.microphone_selection_needs_reselect = False
         self.load_ics_config()
+        self.set_ollama_model_options([], self.ollama_intent_model)
         if self.dcs_notification_enabled:
             self.dcs_notification_switch.select()
         else:
@@ -128,11 +132,14 @@ class JesterAssistantApp(F14JesterGUI):
             enabled_pilot_command_categories=(
                 self.enabled_pilot_command_categories
             ),
+            intent_model=self.ollama_intent_model,
         )
         self._ollama_shutting_down = threading.Event()
         self.ollama_manager = OllamaManager(
             on_status=self._on_ollama_status,
         )
+        self._ollama_model_results = Queue()
+        self._ollama_model_refreshing = False
         self.log_state(
             "[Voice] Unresolved command recordings are saved locally to "
             f"{FAILED_COMMANDS_DIR}; keeping the latest "
@@ -140,6 +147,7 @@ class JesterAssistantApp(F14JesterGUI):
         )
 
         self.after(200, self.start_background_services)
+        self.after(500, self.on_refresh_ollama_models)
 
     def on_list_voice_corrections(self):
         return self.action_executor.list_voice_corrections()
@@ -250,6 +258,14 @@ class JesterAssistantApp(F14JesterGUI):
             self.enable_ollama_intent_fallback = (
                 data.get("enable_ollama_intent_fallback", True) is True
             )
+            intent_model = data.get(
+                "ollama_intent_model", DCSActionExecutor.INTENT_MODEL
+            )
+            if isinstance(intent_model, str) and intent_model.strip():
+                self.ollama_intent_model = intent_model.strip()
+            else:
+                self.ollama_intent_model = DCSActionExecutor.INTENT_MODEL
+                print("[CONFIG] Invalid Ollama intent model; using the default.")
             self.record_training_audio = (
                 data.get("record_training_audio", False) is True
             )
@@ -335,6 +351,7 @@ class JesterAssistantApp(F14JesterGUI):
 
     def save_ics_config(self):
         """Saves settings while preserving other config.json entries."""
+        self._last_config_save_error = None
         try:
             current_binding = self.entry_ics.get().strip()
             data = {}
@@ -356,6 +373,7 @@ class JesterAssistantApp(F14JesterGUI):
             data["enable_ollama_intent_fallback"] = (
                 self.enable_ollama_intent_fallback
             )
+            data["ollama_intent_model"] = self.ollama_intent_model
             data["record_training_audio"] = self.record_training_audio
             data["dcs_notification_enabled"] = self.dcs_notification_enabled
             data["enabled_pilot_command_categories"] = (
@@ -371,8 +389,11 @@ class JesterAssistantApp(F14JesterGUI):
             with open(CONFIG_FILE, "w") as f:
                 json.dump(data, f, indent=2)
             print(f"[CONFIG] Saved active PTT binding: {current_binding}")
+            return True
         except Exception as e:
+            self._last_config_save_error = str(e)
             print(f"[CONFIG] Could not save config: {e}")
+            return False
 
     def _write_debug_log(self, category, message):
         if not self.debug_logging:
@@ -436,7 +457,7 @@ class JesterAssistantApp(F14JesterGUI):
             and self.enable_ollama_intent_fallback,
             self.download_ollama_model
             and self.enable_ollama_intent_fallback,
-            DCSActionExecutor.INTENT_MODEL,
+            getattr(self, "ollama_intent_model", DCSActionExecutor.INTENT_MODEL),
             self.ollama_cpu_only,
             self.ollama_cpu_threads,
         )
@@ -444,6 +465,83 @@ class JesterAssistantApp(F14JesterGUI):
             return
         self._ollama_runtime_settings = settings
         self.ollama_manager.update_settings(*settings)
+
+    def on_refresh_ollama_models(self):
+        if self._ollama_model_refreshing:
+            return
+        self._ollama_model_refreshing = True
+        self.ollama_model_refresh_button.configure(state="disabled")
+        self.ollama_model_status.configure(
+            text="Checking installed Ollama models...", text_color="gray"
+        )
+        threading.Thread(
+            target=self._load_ollama_models,
+            name="Ollama model list",
+            daemon=True,
+        ).start()
+        self.after(100, self._poll_ollama_models)
+
+    def _load_ollama_models(self):
+        try:
+            models = self.ollama_manager.list_installed_models()
+        except (OSError, ValueError, HTTPException) as error:
+            self._ollama_model_results.put((None, str(error)))
+        else:
+            self._ollama_model_results.put((models, None))
+
+    def _poll_ollama_models(self):
+        try:
+            models, error = self._ollama_model_results.get_nowait()
+        except Empty:
+            if not self._ollama_shutting_down.is_set():
+                self.after(100, self._poll_ollama_models)
+            return
+        self._ollama_model_refreshing = False
+        self.ollama_model_refresh_button.configure(state="normal")
+        if error is not None:
+            message = f"Could not list Ollama models: {error}"
+            self.ollama_model_status.configure(text=message, text_color="#EF4444")
+            self.log_state(f"[OLLAMA ERROR] {message}")
+            return
+
+        self.set_ollama_model_options(models, self.ollama_intent_model)
+        if not models:
+            message = "No Ollama models installed. Install a model and refresh."
+            color = "#F59E0B"
+        elif self.ollama_intent_model not in models:
+            message = "The selected model is not installed. Select a model or install it."
+            color = "#F59E0B"
+        else:
+            message = "Installed Ollama models loaded."
+            color = "gray"
+        self.ollama_model_status.configure(text=message, text_color=color)
+
+    def on_ollama_intent_model_changed(self, model):
+        if not isinstance(model, str) or not model.strip():
+            self.ollama_model_menu.set(self.ollama_intent_model)
+            self.ollama_model_status.configure(
+                text="Select a valid Ollama model.", text_color="#EF4444"
+            )
+            return
+        model = model.strip()
+        previous_model = self.ollama_intent_model
+        if model == previous_model:
+            return
+        self.ollama_intent_model = model
+        if not self.save_ics_config():
+            self.ollama_intent_model = previous_model
+            self.ollama_model_menu.set(previous_model)
+            self.ollama_model_status.configure(
+                text=f"Could not save model selection: {self._last_config_save_error}",
+                text_color="#EF4444",
+            )
+            return
+        self.action_executor.update_intent_model(model)
+        self._apply_ollama_runtime_settings()
+        self.ollama_model_status.configure(
+            text=f"Selected {model}. New commands will use this model.",
+            text_color="gray",
+        )
 
     def on_recognition_settings_changed(
         self,

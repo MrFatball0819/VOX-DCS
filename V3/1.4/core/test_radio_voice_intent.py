@@ -9,6 +9,12 @@ from unittest.mock import patch
 from jester_actions import DCSActionExecutor
 
 
+def ollama_response(content):
+    return io.BytesIO(json.dumps({
+        "message": {"content": json.dumps(content)}
+    }).encode("utf-8"))
+
+
 class RadioVoiceIntentTests(unittest.TestCase):
     def setUp(self):
         core_directory = Path(__file__).resolve().parent
@@ -173,6 +179,46 @@ class RadioVoiceIntentTests(unittest.TestCase):
         self.executor._execute_command_locked("Visor")
 
         self.assertEqual(sent_keys, ["v"])
+
+    def test_jester_shortcut_prefers_binding_and_suppresses_unbound_or_open_menu(self):
+        self.executor.aircraft_model = "F-14A"
+        self.executor.wheel_mapping_supported = True
+        shortcuts = {
+            "Nav - Next Waypoint": {"key": "lshift+n"},
+            "Radar - VSL High": {"key": None},
+        }
+        with patch("jester_actions.load_f14_jester_shortcuts", return_value=shortcuts):
+            self.executor._refresh_jester_shortcuts("F-14A")
+        sent = []
+        self.executor.send_dcs_key = lambda key: sent.append(key) or True
+        with patch("jester_actions.urllib.request.urlopen") as urlopen, patch.object(
+            self.executor, "_resolve_menu_action"
+        ) as wheel_resolver:
+            self.executor._execute_command_locked("Jester, nav next waypoint")
+            self.executor._execute_command_locked("Jester, radar VSL high")
+            self.executor.current_menu_route = [2]
+            self.executor._execute_command_locked("Jester, nav next waypoint")
+        self.assertEqual(sent, ["lshift+n"])
+        urlopen.assert_not_called()
+        wheel_resolver.assert_not_called()
+
+    def test_jester_break_lock_shortcut_requires_active_stt(self):
+        self.executor.aircraft_model = "F-14A"
+        break_lock = {"key": "b"}
+        shortcuts = {
+            "Radar - Break Lock": break_lock,
+            "Release Radar Track": break_lock,
+        }
+        with patch("jester_actions.load_f14_jester_shortcuts", return_value=shortcuts):
+            self.executor._refresh_jester_shortcuts("F-14A")
+        sent = []
+        self.executor.send_dcs_key = lambda key: sent.append(key) or True
+        self.executor._execute_command_locked("radar break lock")
+        self.executor._execute_command_locked("release radar track")
+        self.executor.radar_stt_active = True
+        self.executor._execute_command_locked("radar break lock")
+        self.executor._execute_command_locked("release radar track")
+        self.assertEqual(sent, ["b", "b"])
 
     def test_pilot_command_paraphrases_do_not_fall_back_to_jester_intents(self):
         self.executor.wheel_mapping_supported = True
@@ -677,7 +723,10 @@ class RadioVoiceIntentTests(unittest.TestCase):
 
         with patch("jester_actions.time.sleep"), patch(
             "jester_actions.urllib.request.urlopen",
-            return_value=FakeResponse(),
+            side_effect=[
+                FakeResponse(),
+                ollama_response({"verdict": "match"}),
+            ],
         ) as urlopen:
             self.executor.execute_command(
                 "Jester, Data Link set hosts"
@@ -687,7 +736,7 @@ class RadioVoiceIntentTests(unittest.TestCase):
 
             self.executor.execute_command("exit")
 
-        payload = json.loads(urlopen.call_args.args[0].data)
+        payload = json.loads(urlopen.call_args_list[0].args[0].data)
         user_context = json.loads(payload["messages"][1]["content"])
         candidate_ids = {
             action["action_id"]
@@ -726,7 +775,8 @@ class RadioVoiceIntentTests(unittest.TestCase):
                     "message": {"content": json.dumps({"action_id": action_id})}
                 }).encode())
                 with patch("jester_actions.time.sleep"), patch(
-                    "jester_actions.urllib.request.urlopen", return_value=response
+                    "jester_actions.urllib.request.urlopen",
+                    side_effect=[response, ollama_response({"verdict": "match"})],
                 ):
                     self.executor.execute_command(transcript)
                 self.assertEqual(self.executor.current_menu_route, route)
@@ -792,7 +842,10 @@ class RadioVoiceIntentTests(unittest.TestCase):
         response = io.BytesIO(json.dumps({
             "message": {"content": json.dumps({"action_id": "radar.tid_range.50_nm"})}
         }).encode())
-        with patch("jester_actions.urllib.request.urlopen", return_value=response):
+        with patch(
+            "jester_actions.urllib.request.urlopen",
+            side_effect=[response, ollama_response({"verdict": "match"})],
+        ):
             self.executor.execute_command("Jester change the radar range to fifty")
         self.assertEqual(sent, ["RANGE_50"])
         self.assertEqual(
@@ -946,18 +999,157 @@ class RadioVoiceIntentTests(unittest.TestCase):
                 )
 
     def test_navigation_waypoint_phrase_does_not_match_unrelated_actions(self):
-        transcript = "navigate to waypoint 1"
+        for number in (1, 2, 3):
+            transcript = f"navigate to waypoint {number}"
+            with self.subTest(transcript=transcript):
+                self.assertIsNone(self.executor._resolve_menu_action(transcript))
+                candidate_ids = {
+                    action_id
+                    for action_id, _action
+                    in self.executor._retrieve_local_intent_candidates(transcript)
+                }
+                self.assertIn(
+                    f"navigation.select_destination.wpt{number}", candidate_ids
+                )
+                self.assertNotIn("radar.air_to_air", candidate_ids)
+                self.assertNotIn(f"weapons.air_to_ground.ripple_quantity.{number}", candidate_ids)
 
-        self.assertIsNone(self.executor._resolve_menu_action(transcript))
+    def test_navigate_to_waypoint_is_grounded_as_destination(self):
+        action_id = "navigation.select_destination.wpt1"
+        for phrase in ("navigate to waypoint 1", "navigate to way point one"):
+            self.assertTrue(self.executor.has_recognition_retry_evidence(phrase))
+        response_body = json.dumps({
+            "message": {"content": json.dumps({"action_id": action_id})}
+        }).encode("utf-8")
+        for phrase, expected in (
+            ("navigate to waypoint 1", action_id),
+            ("navigate to way point one", action_id),
+            ("navigate to waypoint 2", None),
+            ("navigate to waypoint 1 with pizza", None),
+            ("restore waypoint 1", None),
+            ("manually enter waypoint 1", None),
+        ):
+            verdict = "match" if expected else "mismatch"
+            with self.subTest(phrase=phrase), patch(
+                "jester_actions.urllib.request.urlopen",
+                side_effect=[
+                    io.BytesIO(response_body),
+                    ollama_response({"verdict": verdict}),
+                ],
+            ):
+                self.assertEqual(
+                    self.executor._resolve_menu_intent_with_llm(phrase), expected
+                )
 
-        candidate_ids = {
-            action_id
-            for action_id, _action
-            in self.executor._retrieve_local_intent_candidates(transcript)
+        for action_id in (
+            "navigation.restore_mission.wpt1",
+            "navigation.manual_enter.wpt1",
+        ):
+            action = self.executor.menu_actions[action_id]
+            with self.subTest(action_id=action_id), patch.object(
+                self.executor, "_retrieve_local_intent_candidates",
+                return_value=[(action_id, action)],
+            ), patch(
+                "jester_actions.urllib.request.urlopen",
+                side_effect=[
+                    ollama_response({"action_id": action_id}),
+                    ollama_response({"verdict": "mismatch"}),
+                ],
+            ):
+                self.assertIsNone(self.executor._resolve_menu_intent_with_llm(
+                    "navigate to waypoint 1"
+                ))
+
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
         }
-        self.assertIn("navigation.select_destination.wpt1", candidate_ids)
-        self.assertNotIn("radar.air_to_air", candidate_ids)
-        self.assertNotIn("radar.tid.expand", candidate_ids)
+        sent = []
+        self.executor.send_dcs_key = lambda key: sent.append(key) or True
+        with patch("jester_actions.time.sleep"), patch(
+            "jester_actions.urllib.request.urlopen",
+            side_effect=[
+                io.BytesIO(response_body),
+                ollama_response({"verdict": "match"}),
+            ],
+        ):
+            self.executor.execute_command("navigate to way point one")
+        self.assertEqual(
+            sent, ["CLOSE", "MENU", "MENU", "SLOT_5", "SLOT_1", "SLOT_1"]
+        )
+        self.assertEqual(
+            self.executor.last_command_diagnostics["selected_action_id"],
+            "navigation.select_destination.wpt1",
+        )
+
+    def test_spoken_destination_steer_point_reaches_grounded_model(self):
+        action_id = "navigation.select_destination.wpt1"
+        transcript = "destination steer point waypoint 1"
+        self.assertTrue(self.executor.has_recognition_retry_evidence(transcript))
+        response_body = json.dumps({
+            "message": {"content": json.dumps({"action_id": action_id})}
+        }).encode("utf-8")
+        for phrase, expected in (
+            (transcript, action_id),
+            ("destination steer point waypoint 2", None),
+            ("destination steer point waypoint 1 with pizza", None),
+        ):
+            verdict = "match" if expected else "mismatch"
+            with self.subTest(phrase=phrase), patch(
+                "jester_actions.urllib.request.urlopen",
+                side_effect=[
+                    io.BytesIO(response_body),
+                    ollama_response({"verdict": verdict}),
+                ],
+            ):
+                self.assertEqual(
+                    self.executor._resolve_menu_intent_with_llm(phrase), expected
+                )
+
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        sent = []
+        self.executor.send_dcs_key = lambda key: sent.append(key) or True
+        with patch("jester_actions.time.sleep"), patch(
+            "jester_actions.urllib.request.urlopen",
+            side_effect=[
+                io.BytesIO(response_body),
+                ollama_response({"verdict": "match"}),
+            ],
+        ):
+            self.executor.execute_command(transcript)
+        self.assertEqual(
+            sent, ["CLOSE", "MENU", "MENU", "SLOT_5", "SLOT_1", "SLOT_1"]
+        )
+        self.assertEqual(
+            self.executor.last_command_diagnostics["selected_action_id"], action_id
+        )
+
+    def test_deterministic_first_pass_does_not_report_model_as_disabled(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor._log = (
+            lambda message: self.executor.command_log_context.messages.append(message)
+        )
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        with patch("jester_actions.urllib.request.urlopen") as urlopen:
+            logs = self.executor.execute_command(
+                "destination steer point waypoint 1",
+                allow_intent_model=False,
+                record_unresolved=False,
+            )
+        urlopen.assert_not_called()
+        self.assertTrue(any("deferred" in line for line in logs))
+        self.assertFalse(any("fallback is disabled" in line for line in logs))
 
     def test_spoken_waypoint_selects_only_the_active_menu_option(self):
         routes = {
@@ -1390,6 +1582,93 @@ class RadioVoiceIntentTests(unittest.TestCase):
                         next_label,
                     )
 
+    def test_equivalent_relative_heading_prefers_bound_slot(self):
+        canonical = "navigation.grid.heading_relative.plus_180"
+        alternate = canonical + "_alt"
+        for bindings, expected in (
+            ({"1": "SLOT_1", "5": "SLOT_5"}, canonical),
+            ({"5": "SLOT_5"}, alternate),
+        ):
+            with self.subTest(bindings=bindings):
+                self.executor.dcs_keys = bindings
+                self.executor.current_menu_route = None
+                self.assertEqual(
+                    self.executor._resolve_menu_action(
+                        "grid heading relative plus 180 degrees"
+                    ),
+                    expected,
+                )
+                self.assertEqual(
+                    self.executor._resolve_explicit_leaf_selection(
+                        "grid heading relative plus 180 degrees"
+                    ),
+                    expected,
+                )
+                self.executor.current_menu_route = [5, 6, 4]
+                self.assertEqual(
+                    self.executor._resolve_current_menu_option("plus 180 degrees"),
+                    expected,
+                )
+                sent = []
+                self.executor.send_dcs_key = lambda key: sent.append(key) or True
+                self.assertTrue(self.executor._select_current_submenu_action(
+                    expected, "plus 180 degrees"
+                ))
+                self.assertEqual(sent, [bindings[str(
+                    self.executor.menu_actions[expected]["route"][-1]
+                )]])
+
+        self.executor.dcs_keys = {}
+        self.executor.current_menu_route = [5, 6, 4]
+        selected = self.executor._resolve_current_menu_option("plus 180 degrees")
+        self.assertEqual(selected, canonical)
+        self.executor.send_dcs_key = lambda _key: self.fail("unbound slot was sent")
+        self.assertFalse(
+            self.executor._select_current_submenu_action(selected, "plus 180 degrees")
+        )
+        self.executor.current_menu_route = None
+        self.assertIsNone(self.executor._resolve_menu_action("180 degrees"))
+        self.assertEqual(
+            self.executor._resolve_menu_action("grid heading absolute 180 degrees"),
+            "navigation.grid.heading_absolute.180",
+        )
+
+    def test_equivalent_heading_llm_only_receives_preferred_available_candidate(self):
+        canonical = "navigation.grid.heading_relative.plus_180"
+        alternate = canonical + "_alt"
+        for bindings, expected, excluded in (
+            ({"1": "SLOT_1", "5": "SLOT_5"}, canonical, alternate),
+            ({"5": "SLOT_5"}, alternate, canonical),
+        ):
+            with self.subTest(bindings=bindings):
+                self.executor.dcs_keys = bindings
+                response = json.dumps({
+                    "message": {"content": json.dumps({"action_id": expected})}
+                }).encode("utf-8")
+                with patch(
+                    "jester_actions.urllib.request.urlopen",
+                    side_effect=[
+                        io.BytesIO(response),
+                        ollama_response({"verdict": "match"}),
+                    ],
+                ) as urlopen:
+                    self.assertEqual(
+                        self.executor._resolve_menu_intent_with_llm(
+                            "grid heading relative plus 180 degrees"
+                        ),
+                        expected,
+                    )
+                payload = json.loads(urlopen.call_args_list[0].args[0].data)
+                options = json.loads(payload["messages"][1]["content"])[
+                    "allowed_actions"
+                ]
+                ids = {option["action_id"] for option in options}
+                self.assertIn(expected, ids)
+                self.assertNotIn(excluded, ids)
+                self.assertNotIn(excluded, payload["format"]["properties"][
+                    "action_id"
+                ]["enum"])
+
     def test_crew_contract_current_submenu_selection_advances_state(self):
         self.executor.current_menu_route = [8]
         self.executor.dcs_keys = {
@@ -1546,11 +1825,14 @@ class RadioVoiceIntentTests(unittest.TestCase):
 
         with patch("jester_actions.time.sleep"), patch(
             "jester_actions.urllib.request.urlopen",
-            return_value=FakeResponse(),
+            side_effect=[
+                FakeResponse(),
+                ollama_response({"verdict": "match"}),
+            ],
         ) as urlopen:
             self.executor.execute_command("Jester, set TAC radio")
 
-        request_payload = json.loads(urlopen.call_args.args[0].data)
+        request_payload = json.loads(urlopen.call_args_list[0].args[0].data)
         user_context = json.loads(request_payload["messages"][1]["content"])
         candidate_ids = {
             action["action_id"]
@@ -1657,6 +1939,219 @@ class RadioVoiceIntentTests(unittest.TestCase):
             self.executor.last_command_diagnostics["intent_model_requested"]
         )
 
+    def test_model_selection_rejects_unsupported_transcript_qualifiers(self):
+        response_body = json.dumps({
+            "message": {
+                "content": json.dumps({"action_id": "radar.wvr.jettison_drop_tanks"})
+            }
+        }).encode("utf-8")
+        for transcript, expected in (
+            ("Jester, drop the oil tank", None),
+            ("Jester, drop the fuel tank", "radar.wvr.jettison_drop_tanks"),
+        ):
+            verdict = "match" if expected else "mismatch"
+            with self.subTest(transcript=transcript), patch(
+                "jester_actions.urllib.request.urlopen",
+                side_effect=[
+                    io.BytesIO(response_body),
+                    ollama_response({"verdict": verdict}),
+                ],
+            ):
+                self.assertEqual(
+                    self.executor._resolve_menu_intent_with_llm(transcript),
+                    expected,
+                )
+
+    def test_model_verification_is_a_separate_check_of_the_selected_action(self):
+        action_id = "navigation.select_destination.wpt1"
+        transcript = "navigate to waypoint 1 please"
+        self.executor.intent_model = "test-model"
+        self.executor.last_command_diagnostics = {}
+        with patch(
+            "jester_actions.urllib.request.urlopen",
+            side_effect=[
+                ollama_response({"action_id": action_id}),
+                ollama_response({"verdict": "match"}),
+            ],
+        ) as urlopen:
+            self.assertEqual(
+                self.executor._resolve_menu_intent_with_llm(transcript), action_id
+            )
+
+        self.assertEqual(urlopen.call_count, 2)
+        first, second = (
+            json.loads(call.args[0].data) for call in urlopen.call_args_list
+        )
+        self.assertEqual(first["model"], second["model"])
+        self.assertEqual(second["model"], "test-model")
+        self.assertEqual(first["options"], second["options"])
+        self.assertNotEqual(first["messages"][0], second["messages"][0])
+        verification_input = json.loads(second["messages"][1]["content"])
+        self.assertEqual(verification_input["transcript"], transcript)
+        self.assertIn("select destination", verification_input["action"]["path"])
+        self.assertNotIn("allowed_actions", verification_input)
+        self.assertTrue(
+            self.executor.last_command_diagnostics["intent_verification_requested"]
+        )
+        self.assertEqual(
+            self.executor.last_command_diagnostics["intent_verification_verdict"],
+            "match",
+        )
+        self.assertGreaterEqual(
+            self.executor.last_command_diagnostics[
+                "intent_verification_request_seconds"
+            ],
+            0,
+        )
+
+    def test_verifier_rejection_or_failure_never_sends_keys(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        action_id = "navigation.select_destination.wpt1"
+        for verification in (
+            {"verdict": "mismatch"},
+            {"verdict": "ambiguous"},
+            {"verdict": "match", "extra": True},
+            {"verdict": ["match"]},
+            {"action_id": action_id},
+            TimeoutError("verification timed out"),
+        ):
+            with self.subTest(verification=verification):
+                sent = []
+                self.executor.send_dcs_key = lambda key: sent.append(key) or True
+                result = (
+                    verification if isinstance(verification, Exception)
+                    else ollama_response(verification)
+                )
+                with patch(
+                    "jester_actions.urllib.request.urlopen",
+                    side_effect=[ollama_response({"action_id": action_id}), result],
+                ):
+                    self.executor.execute_command("navigate to waypoint 1")
+                self.assertEqual(sent, [])
+                self.assertIsNone(
+                    self.executor.last_command_diagnostics["selected_action_id"]
+                )
+                self.assertTrue(
+                    self.executor.last_command_diagnostics[
+                        "intent_verification_requested"
+                    ]
+                )
+
+    def test_verifier_receives_the_active_menu_context(self):
+        self.executor.current_menu_route = [5, 1]
+        action_id = "navigation.select_destination.wpt1"
+        with patch(
+            "jester_actions.urllib.request.urlopen",
+            side_effect=[
+                ollama_response({"action_id": action_id}),
+                ollama_response({"verdict": "match"}),
+            ],
+        ) as urlopen:
+            self.assertEqual(
+                self.executor._resolve_menu_intent_with_llm("waypoint 1"),
+                action_id,
+            )
+        request = json.loads(urlopen.call_args_list[1].args[0].data)
+        context = json.loads(request["messages"][1]["content"])
+        self.assertIn("select destination steerpoint", context["active_menu"])
+
+    def test_verifier_receives_command_without_the_wake_word(self):
+        with patch(
+            "jester_actions.urllib.request.urlopen",
+            side_effect=[
+                ollama_response({"action_id": "radar.wvr.jettison_drop_tanks"}),
+                ollama_response({"verdict": "match"}),
+            ],
+        ) as urlopen:
+            self.assertEqual(
+                self.executor._resolve_menu_intent_with_llm(
+                    "Jester, drop the fuel tank now"
+                ),
+                "radar.wvr.jettison_drop_tanks",
+            )
+        request = json.loads(urlopen.call_args_list[1].args[0].data)
+        context = json.loads(request["messages"][1]["content"])
+        self.assertEqual(context["transcript"], "drop the fuel tank now")
+
+    def test_verified_model_action_still_requires_key_bindings(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {"menu": "MENU", "close_menu": "CLOSE"}
+        sent = []
+        self.executor.send_dcs_key = lambda key: sent.append(key) or True
+        with patch(
+            "jester_actions.urllib.request.urlopen",
+            side_effect=[
+                ollama_response({"action_id": "navigation.select_destination.wpt1"}),
+                ollama_response({"verdict": "match"}),
+            ],
+        ):
+            self.executor.execute_command("navigate to waypoint 1")
+        self.assertEqual(sent, [])
+
+    def test_verification_failure_is_logged(self):
+        logs = []
+        self.executor._log = logs.append
+        with patch(
+            "jester_actions.urllib.request.urlopen",
+            side_effect=[
+                ollama_response({"action_id": "navigation.select_destination.wpt1"}),
+                TimeoutError("verification timed out"),
+            ],
+        ):
+            self.assertIsNone(
+                self.executor._resolve_menu_intent_with_llm(
+                    "navigate to waypoint 1"
+                )
+            )
+        self.assertTrue(any("verification failed" in message for message in logs))
+
+    def test_numeric_mismatch_is_rejected_before_verification(self):
+        action_id = "navigation.select_destination.wpt1"
+        action = self.executor.menu_actions[action_id]
+        with patch.object(
+            self.executor, "_retrieve_local_intent_candidates",
+            return_value=[(action_id, action)],
+        ), patch(
+            "jester_actions.urllib.request.urlopen",
+            return_value=ollama_response({"action_id": action_id}),
+        ) as urlopen:
+            self.assertIsNone(
+                self.executor._resolve_menu_intent_with_llm(
+                    "navigate to waypoint 2"
+                )
+            )
+        self.assertEqual(urlopen.call_count, 1)
+
+    def test_unsupported_model_suggestion_sends_no_keys(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        sent = []
+        self.executor.send_dcs_key = lambda key: sent.append(key) or True
+        response_body = json.dumps({
+            "message": {
+                "content": json.dumps({"action_id": "radar.wvr.jettison_drop_tanks"})
+            }
+        }).encode("utf-8")
+        with patch(
+            "jester_actions.urllib.request.urlopen",
+            side_effect=[
+                io.BytesIO(response_body),
+                ollama_response({"verdict": "mismatch"}),
+            ],
+        ):
+            self.executor.execute_command("Jester, drop the oil tank")
+        self.assertEqual(sent, [])
+        self.assertIsNone(self.executor.last_command_diagnostics["selected_action_id"])
+
     def test_unmatched_phrase_does_not_send_irrelevant_full_menu_to_llm(self):
         self.executor.wheel_mapping_supported = True
         self.executor.dcs_keys = {
@@ -1726,6 +2221,396 @@ class RadioVoiceIntentTests(unittest.TestCase):
                 )
                 self.assertIn(expected_action_id, candidate_ids)
 
+    def test_acronym_aliases_retrieve_specific_wheel_actions(self):
+        for transcript, expected_id in (
+            ("TWS auto", "radar.settings.tws_auto"),
+            ("T W S manual", "radar.settings.tws_manual"),
+            ("RWS mode", "radar.settings.range_while_search"),
+            ("HRWS", "radar.wvr.hot_rws"),
+            ("hot range while search", "radar.wvr.hot_rws"),
+            ("tactical information display range 50", "radar.tid_range.50_nm"),
+            ("expand tactical information display", "radar.tid.expand"),
+            ("radar warning receiver display unknown", "defensive.rwr_display_type.unknown"),
+            ("enable navigation grid", "navigation.grid.enable"),
+            ("within visual range hot RWS", "radar.wvr.hot_rws"),
+            ("beyond visual range first track while scan target", "radar.stt.first_tws_target"),
+            ("identification friend or foe mode 4a", "radar.iff.interrogator_mode.4a"),
+        ):
+            with self.subTest(transcript=transcript):
+                candidates = {
+                    action_id for action_id, _ in
+                    self.executor._retrieve_local_intent_candidates(transcript)
+                }
+                self.assertIn(expected_id, candidates)
+
+    def test_single_countermeasure_quantity_reaches_verified_wheel_route(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        for transcript, action_id, slot in (
+            ("Jester eject one chaff", "defensive.cms_control_order.chaff_single", 2),
+            ("Jester eject 1 flare please", "defensive.cms_control_order.flare_single", 5),
+        ):
+            with self.subTest(transcript=transcript):
+                candidates = dict(
+                    self.executor._retrieve_local_intent_candidates(transcript)
+                )
+                self.assertIn(action_id, candidates)
+                self.assertIsNone(self.executor._resolve_menu_action(transcript))
+                sent = []
+                self.executor.send_dcs_key = lambda key: sent.append(key) or True
+                with patch(
+                    "jester_actions.urllib.request.urlopen",
+                    side_effect=[
+                        ollama_response({"action_id": action_id}),
+                        ollama_response({"verdict": "match"}),
+                    ],
+                ) as urlopen, patch("jester_actions.time.sleep"):
+                    self.executor.execute_command(transcript)
+                self.assertEqual(urlopen.call_count, 2)
+                selector = json.loads(urlopen.call_args_list[0].args[0].data)
+                verifier = json.loads(urlopen.call_args_list[1].args[0].data)
+                self.assertEqual(
+                    selector["format"]["properties"]["action_id"]["enum"],
+                    [action_id, None],
+                )
+                selector_context = json.loads(selector["messages"][1]["content"])
+                verifier_context = json.loads(verifier["messages"][1]["content"])
+                self.assertIn(
+                    "1",
+                    selector_context["transcript"],
+                )
+                self.assertIn(
+                    "1",
+                    verifier_context["transcript"],
+                )
+                self.assertEqual(selector_context["recognized_quantity"], {"1": "single"})
+                self.assertEqual(verifier_context["recognized_quantity"], {"1": "single"})
+                self.assertEqual(sent, [
+                    "CLOSE", "MENU", "MENU", "SLOT_4", "SLOT_5", f"SLOT_{slot}",
+                ])
+                self.assertEqual(
+                    self.executor.last_command_diagnostics["resolution_method"],
+                    "local_intent_model",
+                )
+
+    def test_single_countermeasure_quantity_does_not_authorize_other_values(self):
+        for transcript in (
+            "Jester eject two chaff",
+            "Jester eject one chaff and one flare",
+            "Jester do not eject one chaff",
+        ):
+            with self.subTest(transcript=transcript), patch(
+                "jester_actions.urllib.request.urlopen",
+                return_value=ollama_response({
+                    "action_id": "defensive.cms_control_order.chaff_single",
+                }),
+            ):
+                self.assertIsNone(
+                    self.executor._resolve_menu_intent_with_llm(transcript)
+                )
+                self.assertIsNone(self.executor._resolve_menu_action(transcript))
+
+        for wrong_action in (
+            "defensive.cms_control_order.flare_single",
+            "defensive.cms_control_order.chaff_program",
+        ):
+            with self.subTest(wrong_action=wrong_action), patch(
+                "jester_actions.urllib.request.urlopen",
+                return_value=ollama_response({"action_id": wrong_action}),
+            ) as urlopen:
+                self.assertIsNone(
+                    self.executor._resolve_menu_intent_with_llm("Jester eject one chaff")
+                )
+                self.assertEqual(urlopen.call_count, 1)
+
+        action_id = "defensive.cms_control_order.chaff_single"
+        for transcript in ("eject two chaff", "eject one flare"):
+            with self.subTest(transcript=transcript), patch.object(
+                self.executor, "_retrieve_local_intent_candidates",
+                return_value=[(action_id, self.executor.menu_actions[action_id])],
+            ), patch(
+                "jester_actions.urllib.request.urlopen",
+                return_value=ollama_response({"action_id": action_id}),
+            ) as urlopen:
+                self.assertIsNone(
+                    self.executor._resolve_menu_intent_with_llm(transcript)
+                )
+                self.assertEqual(urlopen.call_count, 1)
+                if transcript == "eject two chaff":
+                    selector = json.loads(urlopen.call_args.args[0].data)
+                    context = json.loads(selector["messages"][1]["content"])
+                    self.assertNotIn("recognized_quantity", context)
+
+    def test_single_countermeasure_quantity_requires_verifier_approval(self):
+        with patch(
+            "jester_actions.urllib.request.urlopen",
+            side_effect=[
+                ollama_response({
+                    "action_id": "defensive.cms_control_order.chaff_single",
+                }),
+                ollama_response({"verdict": "ambiguous"}),
+            ],
+        ) as urlopen:
+            self.assertIsNone(
+                self.executor._resolve_menu_intent_with_llm("Jester eject one chaff")
+            )
+        self.assertEqual(urlopen.call_count, 2)
+
+    def test_radar_mode_aliases_do_not_guess_or_drop_qualifiers(self):
+        for transcript, forbidden_ids in (
+            ("TWS auto", {"radar.settings.auto", "radar.settings.tws_manual"}),
+            ("TWS manual", {"radar.settings.auto", "radar.settings.tws_auto"}),
+            ("TWS", {"radar.settings.tws_manual"}),
+            ("RWS", {"radar.wvr.hot_rws"}),
+            ("HRWS", {"radar.settings.range_while_search"}),
+            ("range while search auto", {
+                "radar.settings.auto", "radar.settings.range_while_search",
+                "radar.wvr.hot_rws",
+            }),
+        ):
+            with self.subTest(transcript=transcript):
+                candidates = {
+                    action_id for action_id, _ in
+                    self.executor._retrieve_local_intent_candidates(transcript)
+                }
+                self.assertFalse(candidates & forbidden_ids)
+                self.assertNotIn(
+                    self.executor._resolve_menu_action(transcript), forbidden_ids
+                )
+
+    def test_tws_mode_defaults_to_auto_and_honors_explicit_modes(self):
+        for transcript, slot, action_id in (
+            ("Jester select TWS", 2, "radar.settings.tws_auto"),
+            ("choose track while scan mode", 2, "radar.settings.tws_auto"),
+            ("select T W S mode", 2, "radar.settings.tws_auto"),
+            ("select TWS auto mode", 2, "radar.settings.tws_auto"),
+            ("select TWS manual mode", 3, "radar.settings.tws_manual"),
+            ("set track while scan manual", 3, "radar.settings.tws_manual"),
+        ):
+            with self.subTest(transcript=transcript):
+                self.setUp()
+                self.executor.wheel_mapping_supported = True
+                self.executor.dcs_keys = {
+                    "menu": "MENU",
+                    "close_menu": "CLOSE",
+                    **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+                }
+                sent = []
+                self.executor.send_dcs_key = lambda key: sent.append(key) or True
+                with patch("jester_actions.time.sleep"), patch(
+                    "jester_actions.urllib.request.urlopen"
+                ) as urlopen:
+                    self.executor.execute_command(transcript)
+                urlopen.assert_not_called()
+                self.assertEqual(
+                    self.executor.last_command_diagnostics["selected_action_id"],
+                    action_id,
+                )
+                self.assertEqual(sent, [
+                    "CLOSE", "MENU", "MENU", "SLOT_2", "SLOT_1",
+                    "SLOT_5", f"SLOT_{slot}",
+                ])
+
+    def test_tws_default_respects_active_menu_and_jester_root_navigation(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        sent = []
+        self.executor.send_dcs_key = lambda key: sent.append(key) or True
+        self.executor.current_menu_route = [2, 1, 5]
+        with patch("jester_actions.time.sleep"):
+            self.executor.execute_command("select TWS mode")
+            self.assertEqual(sent, ["SLOT_2"])
+            sent.clear()
+            self.executor.current_menu_route = [2, 1, 5]
+            self.executor.execute_command("Jester select TWS mode")
+        self.assertEqual(sent, [
+            "CLOSE", "MENU", "MENU", "SLOT_2", "SLOT_1", "SLOT_5", "SLOT_2",
+        ])
+
+    def test_other_or_conflicting_tws_mode_does_not_navigate_or_infer(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        sent = []
+        logs = []
+        self.executor.send_dcs_key = lambda key: sent.append(key) or True
+        self.executor._log = logs.append
+        for transcript in (
+            "switch to the other TWS mode",
+            "select other T W S mode",
+            "change to a different track while scan mode",
+            "switch to the other mode of TWS",
+            "select TWS auto and manual mode",
+        ):
+            with self.subTest(transcript=transcript), patch(
+                "jester_actions.urllib.request.urlopen"
+            ) as urlopen:
+                sent.clear()
+                logs.clear()
+                self.executor.execute_command(transcript)
+                urlopen.assert_not_called()
+                self.assertEqual(sent, [])
+                self.assertIsNone(
+                    self.executor.last_command_diagnostics["selected_action_id"]
+                )
+                self.assertTrue(any("suppressed" in log.lower() for log in logs))
+
+    def test_unspecified_radar_auto_does_not_navigate_or_infer(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        sent = []
+        logs = []
+        self.executor.send_dcs_key = lambda key: sent.append(key) or True
+        self.executor._log = logs.append
+        for transcript in ("Jester radar auto", "set radar auto mode"):
+            with self.subTest(transcript=transcript):
+                sent.clear()
+                logs.clear()
+                with patch("jester_actions.time.sleep"), patch(
+                    "jester_actions.urllib.request.urlopen",
+                    side_effect=[
+                        ollama_response({"action_id": "radar.settings.auto"}),
+                        ollama_response({"verdict": "match"}),
+                    ],
+                ) as urlopen:
+                    self.executor.execute_command(transcript)
+                urlopen.assert_not_called()
+                self.assertEqual(sent, [])
+                self.assertIsNone(
+                    self.executor.last_command_diagnostics["selected_action_id"]
+                )
+                self.assertTrue(any("suppressed" in log.lower() for log in logs))
+
+    def test_radar_auto_can_use_unambiguous_active_menu_context(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {"1": "SLOT_1"}
+        sent = []
+        self.executor.send_dcs_key = lambda key: sent.append(key) or True
+        for route, action_id in (
+            ([2, 1, 4], "radar.tid_range.auto"),
+            ([2, 1, 5], "radar.settings.auto"),
+        ):
+            with self.subTest(route=route):
+                sent.clear()
+                self.executor.current_menu_route = route
+                with patch("jester_actions.urllib.request.urlopen") as urlopen:
+                    self.executor.execute_command("radar auto")
+                urlopen.assert_not_called()
+                self.assertEqual(sent, ["SLOT_1"])
+                self.assertEqual(
+                    self.executor.last_command_diagnostics["selected_action_id"],
+                    action_id,
+                )
+
+        sent.clear()
+        self.executor.current_menu_route = [2, 1, 4]
+        with patch("jester_actions.urllib.request.urlopen") as urlopen:
+            self.executor.execute_command("Jester radar auto")
+        urlopen.assert_not_called()
+        self.assertEqual(sent, [])
+        self.assertEqual(self.executor.current_menu_route, [2, 1, 4])
+
+    def test_model_cannot_select_an_excluded_radar_mode(self):
+        for transcript, wrong_action in (
+            ("TWS auto", "radar.settings.auto"),
+            ("TWS auto", "radar.settings.tws_manual"),
+            ("RWS", "radar.wvr.hot_rws"),
+            ("HRWS", "radar.settings.range_while_search"),
+        ):
+            with self.subTest(transcript=transcript, wrong_action=wrong_action), patch(
+                "jester_actions.urllib.request.urlopen",
+                return_value=ollama_response({"action_id": wrong_action}),
+            ) as urlopen:
+                self.assertIsNone(
+                    self.executor._resolve_menu_intent_with_llm(transcript)
+                )
+                self.assertEqual(urlopen.call_count, 1)
+
+    def test_acronym_aliases_reach_both_model_passes(self):
+        for transcript, action_id, acronym in (
+            ("TWS auto", "radar.settings.tws_auto", "TWS"),
+            ("RWS mode", "radar.settings.range_while_search", "RWS"),
+            ("HRWS", "radar.wvr.hot_rws", "HRWS"),
+            ("expand tactical information display", "radar.tid.expand", "TID"),
+        ):
+            with self.subTest(transcript=transcript), patch(
+                "jester_actions.urllib.request.urlopen",
+                side_effect=[
+                    ollama_response({"action_id": action_id}),
+                    ollama_response({"verdict": "match"}),
+                ],
+            ) as urlopen:
+                self.assertEqual(
+                    self.executor._resolve_menu_intent_with_llm(transcript),
+                    action_id,
+                )
+                self.assertEqual(urlopen.call_count, 2)
+                for call in urlopen.call_args_list:
+                    payload = json.loads(call.args[0].data)
+                    context = json.loads(payload["messages"][1]["content"])
+                    self.assertIn(acronym, context["recognized_acronyms"])
+
+    def test_acronym_commands_execute_only_the_selected_wheel_route(self):
+        for transcript, action_id in (
+            ("Jester TWS auto", "radar.settings.tws_auto"),
+            ("Jester RWS mode", "radar.settings.range_while_search"),
+            ("Jester HRWS", "radar.wvr.hot_rws"),
+        ):
+            with self.subTest(transcript=transcript):
+                self.setUp()
+                self.executor.wheel_mapping_supported = True
+                self.executor.dcs_keys = {
+                    "menu": "MENU",
+                    "close_menu": "CLOSE",
+                    **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+                }
+                sent = []
+                self.executor.send_dcs_key = lambda key: sent.append(key) or True
+                with patch("jester_actions.time.sleep"), patch(
+                    "jester_actions.urllib.request.urlopen",
+                    side_effect=[
+                        ollama_response({"action_id": action_id}),
+                        ollama_response({"verdict": "match"}),
+                    ],
+                ):
+                    self.executor.execute_command(transcript)
+                self.assertEqual(
+                    self.executor.last_command_diagnostics["selected_action_id"],
+                    action_id,
+                )
+                self.assertEqual(
+                    sent,
+                    ["CLOSE", "MENU", "MENU"] + [
+                        f"SLOT_{slot}"
+                        for slot in self.executor.menu_actions[action_id]["route"]
+                    ],
+                )
+
+    def test_distinct_stt_modes_have_distinct_retrieval_tokens(self):
+        normalize = self.executor._normalize_local_intent_acronyms
+        self.assertEqual(normalize("single target track"), "stt")
+        for transcript in ("P-STT", "pulse single target track", "P S T T"):
+            self.assertEqual(normalize(transcript), "pstt")
+        for transcript in (
+            "PD-STT", "P D S T T", "pulse doppler single target track",
+        ):
+            self.assertEqual(normalize(transcript), "pdstt")
+
     def test_recognition_retry_requires_command_evidence(self):
         for transcript in (
             "Jester",
@@ -1777,6 +2662,44 @@ class RadioVoiceIntentTests(unittest.TestCase):
             sent_keys,
             ["CLOSE", "MENU", "MENU", "SLOT_1", "SLOT_8"],
         )
+
+    def test_configured_model_is_used_for_menu_and_catapult_requests(self):
+        self.executor.intent_model = "hf.co/example/jester-gguf:Q4_K_M"
+        response_body = json.dumps(
+            {"message": {"content": json.dumps({"action_id": None})}}
+        ).encode("utf-8")
+        for resolve, transcript in (
+            (self.executor._resolve_menu_intent_with_llm, "Jester, set TAC radio"),
+            (self.executor._resolve_catapult_command_with_llm, "catapult launch salute"),
+        ):
+            with self.subTest(transcript=transcript), patch(
+                "jester_actions.urllib.request.urlopen",
+                return_value=io.BytesIO(response_body),
+            ) as urlopen:
+                self.assertIsNone(resolve(transcript))
+                payload = json.loads(urlopen.call_args.args[0].data)
+                self.assertEqual(payload["model"], self.executor.intent_model)
+
+    def test_model_selection_change_does_not_change_inflight_verifier(self):
+        self.executor.intent_model = "first-model"
+        action_id = "defensive.cms_control_order.chaff_single"
+        models_used = []
+
+        def respond(request, timeout):
+            payload = json.loads(request.data)
+            models_used.append(payload["model"])
+            if len(models_used) == 1:
+                self.executor.update_intent_model("second-model")
+                return ollama_response({"action_id": action_id})
+            return ollama_response({"verdict": "match"})
+
+        with patch("jester_actions.urllib.request.urlopen", side_effect=respond):
+            self.assertEqual(
+                self.executor._resolve_menu_intent_with_llm("Jester eject one chaff"),
+                action_id,
+            )
+        self.assertEqual(models_used, ["first-model", "first-model"])
+        self.assertEqual(self.executor.intent_model, "second-model")
 
     def test_disabling_llm_fallback_blocks_ambiguous_intent_request(self):
         self.executor.update_llm_intent_fallback(False)
@@ -1895,18 +2818,24 @@ class RadioVoiceIntentTests(unittest.TestCase):
         ) as urlopen:
             self.executor.execute_command("Jester, tune TAC")
 
-        payload = json.loads(urlopen.call_args.args[0].data)
-        user_context = json.loads(payload["messages"][1]["content"])
         allowed_ids = {
-            action["action_id"]
-            for action in user_context["allowed_actions"]
+            action_id for action_id, _action
+            in self.executor._retrieve_local_intent_candidates("Jester, tune TAC")
         }
         self.assertIn("radio.arc_182.tune_tac", allowed_ids)
         self.assertIn("navigation.tacan.tune_tac", allowed_ids)
+        urlopen.assert_not_called()
         self.assertIsNone(
             self.executor.last_command_diagnostics["selected_action_id"]
         )
         self.assertEqual(sent_keys, [])
+
+    def test_ambiguous_waypoint_at_root_is_not_guessed(self):
+        with patch("jester_actions.urllib.request.urlopen") as urlopen:
+            self.assertIsNone(
+                self.executor._resolve_menu_intent_with_llm("waypoint 1")
+            )
+        urlopen.assert_not_called()
 
     def test_faster_whisper_jester_prefix_variants_are_corrected(self):
         for transcript in (
@@ -2114,6 +3043,57 @@ class RadioVoiceIntentTests(unittest.TestCase):
 
         self.assertEqual(sent_keys, [])
         self.assertIsNone(self.executor.current_menu_route)
+
+    def test_relative_tid_range_is_suppressed_before_menu_or_model(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {
+            "menu": "MENU",
+            "close_menu": "CLOSE",
+            **{str(slot): f"SLOT_{slot}" for slot in range(1, 9)},
+        }
+        sent = []
+        logs = []
+        self.executor.send_dcs_key = lambda key: sent.append(key) or True
+        self.executor._log = logs.append
+        for transcript, route in (
+            ("select the next higher TID range", None),
+            ("TID range next lower", None),
+            ("increase TID range", None),
+            ("next higher tactical information display range", None),
+            ("Jester T I D range down one", None),
+            ("next higher range", [2, 1, 4]),
+        ):
+            with self.subTest(transcript=transcript):
+                sent.clear()
+                logs.clear()
+                self.executor.current_menu_route = route
+                with patch("jester_actions.time.sleep"), patch(
+                    "jester_actions.urllib.request.urlopen"
+                ) as urlopen:
+                    self.executor.execute_command(transcript)
+                urlopen.assert_not_called()
+                self.assertEqual(sent, [])
+                self.assertEqual(self.executor.current_menu_route, route)
+                self.assertIsNone(
+                    self.executor.last_command_diagnostics["selected_action_id"]
+                )
+                self.assertTrue(any("suppressed" in log.lower() for log in logs))
+
+    def test_relative_tid_range_is_suppressed_before_custom_commands(self):
+        self.executor.wheel_mapping_supported = True
+        self.executor.dcs_keys = {}
+        with patch.object(
+            self.executor, "_resolve_custom_command",
+            return_value={"display_name": "increase TID range"},
+        ) as resolve_custom, patch.object(
+            self.executor, "_execute_custom_command"
+        ) as execute_custom:
+            self.executor.execute_command("increase TID range")
+        resolve_custom.assert_not_called()
+        execute_custom.assert_not_called()
+        self.assertIsNone(
+            self.executor.last_command_diagnostics["selected_action_id"]
+        )
 
     def test_tid_range_number_uses_exact_pilot_range_binding(self):
         self.executor.wheel_mapping_supported = True

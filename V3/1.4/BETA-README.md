@@ -33,13 +33,29 @@ Python runtime, and its Python libraries are bundled in the EXE. Compiling the
 application code makes casual source browsing harder, but does not prevent
 reverse engineering or deliberate modification. The ICS/PTT setting is saved
 separately at `%LOCALAPPDATA%\VOX-DCS\config.json` and is retained when the EXE
-is replaced or moved. No Ollama account or cloud inference service is used.
+is replaced or moved. The default model uses no Ollama account or cloud inference.
 When **Use Ollama LLM for ambiguous commands** is enabled, local Ollama is only
 called when the built-in phrase resolver cannot map a command. Disable the
 toggle to use phrase matching only; the setting is saved in
 `%LOCALAPPDATA%\VOX-DCS\config.json`. Disabling it also stops an Ollama server
 owned by VOX-DCS; an independently running server is left untouched. Exact
 mapped phrases can work without Ollama.
+Model-selected leaf actions also require transcript words to be supported by
+the selected action's known phrases or menu path; other wording may be rejected.
+The two identically labeled relative NAVGRID +180-degree options are treated as
+equivalent: slot 1 is preferred, or slot 5 when slot 1 has no binding. This
+equivalence still needs in-game confirmation.
+
+The intent model is stored separately by Ollama. In **Voice Recognition**,
+choose an installed model from **Ollama intent model**; the selection is saved
+and applies to new commands without restarting. Use **Refresh** after starting
+Ollama or installing another model. The saved selection remains available if
+Ollama is offline or the model is missing. An Ollama-compatible Hugging Face
+GGUF model can be selected once available to Ollama; a GGUF downloaded from a
+GitHub release must first be imported as an Ollama model. Check the behavior and
+privacy policy of any alternative model: an Ollama cloud model can send
+transcripts to a remote service. The app does not download the experimental
+Jester adapter or change the default model automatically.
 
 For troubleshooting, add `"debug_logging": true` to that `config.json` and
 restart VOX-DCS. The app appends UTC-timestamped state, voice, parser, and
@@ -245,20 +261,48 @@ clears a confidence threshold and a margin over the runner-up. Ambiguous or
 plausible paraphrased commands can continue to the local intent model when they have enough weighted
 overlap with menu terms. Unrelated low-overlap transcripts skip model
 inference, and low-confidence scores do not trigger guessed leaf selections.
-The domain term “waypoint” gives Navigation candidates a small scoring prior,
-so unrelated actions such as Data Link > Set Mode do not crowd out a waypoint
-request; the local model still distinguishes the specific Navigation action.
+“Waypoint” is normalized to “WPT” when retrieving Navigation candidates, so
+unrelated numbered actions do not crowd out waypoint requests; the local model
+still distinguishes the specific Navigation action.
 For example, “navigate to waypoint 1” should select the destination steerpoint
 candidate, while “restore waypoint 1” and “manually enter waypoint 1” refer to
 different actions. “Waypoint 1” alone remains ambiguous when multiple paths
-offer that option.
+offer that option. The parser also recognizes “steer point” as “steerpoint”
+and “way point” as “waypoint”.
+
+The local candidate search also recognizes F-14 acronym expansions, including
+TWS, RWS, HRWS (Hot RWS), STT, P-STT, PD-STT, VSL, TID, WPT, TACAN,
+NAVGRID, BVR, WVR, IFF, RWR, WCS and NM. These aliases help find and explain
+wheel candidates; they do not enable model inference for Jester shortcuts or
+override shortcut bindings. A plain TWS mode selection defaults to TWS Auto;
+explicit TWS Manual selects Manual. Recognized requests for the other TWS mode
+and conflicting Auto/Manual requests are suppressed. For wheel intent, an
+ambiguous request such as “radar auto” is suppressed unless the tracked active
+menu identifies an option.
+RWS and Hot RWS remain separate, and an unsupported qualifier such as “RWS
+auto” is not silently discarded. Strict wheel intents still require their
+option phrase, allowing equivalent acronym wording.
+
+Recognized relative TID range requests such as “next higher TID range” are
+suppressed, including in the active TID range menu, because the command
+resolver has no verified current range. This guard runs before custom command
+bindings. Say an explicit range or “TID range auto” instead.
+
+For “eject one chaff” and “eject one flare”, candidate search interprets
+“one” as the matching Single option and provides that quantity to both model
+checks. The model and verifier must still accept the action; other quantities
+are not inferred as Single.
 
 The existing Ollama inference toggle controls the fallback; deterministic
-commands are attempted first. Model suggestions are checked against the
-transcript and available menu actions before execution. Negated or conflicting
-menu requests are suppressed, and numbered options and explicit on/off states
-must agree with the spoken transcript. This cannot detect an ASR transcript
-that contains the wrong value, and semantic interpretation can still be wrong.
+commands are attempted first. A model-proposed action is checked in a separate
+request to the same model, using the normalized command (without the Jester
+wake word), selected action and active menu context. A mismatch, ambiguity,
+timeout or invalid verification response prevents that inferred action. This
+adds latency but does not load a second model. Negated or conflicting menu
+requests are suppressed, numbered options and explicit on/off states must
+agree, and menu bindings remain required.
+Two checks by the same model can share errors; neither check can detect an ASR
+transcript that contains the wrong value.
 
 For dynamic lists or input wheels without a verified value-entry handler, an
 inferred request can open the input menu but does not choose a list item or
@@ -311,6 +355,17 @@ continuing with menu navigation, then prefix the next menu intent with
 close the menu and use the Jester AI shortcut directly. In close WVR, azimuth
 and elevation scan commands are BVR procedures and are not a practical
 recovery path.
+
+### Additional Jester AI shortcuts
+
+VOX-DCS reads discrete Jester AI keyboard shortcuts from the installed F-14
+defaults and the active keyboard diff. Say the exact DCS command name to use
+one, optionally preceded by "Jester". An exact shortcut takes priority over
+wheel navigation. Unbound shortcuts are suppressed; directional menu and
+context-sensitive press/hold shortcuts are excluded. Close the Jester menu
+before using a shortcut. Break Lock additionally requires an active STT lock.
+These shortcuts have not been verified in game. The LLM does not yet infer
+these additional shortcuts.
 
 ### Catapult commands
 

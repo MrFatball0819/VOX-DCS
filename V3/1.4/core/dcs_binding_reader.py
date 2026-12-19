@@ -2,6 +2,13 @@ import gettext
 import os
 import re
 from pathlib import Path
+from typing import TypedDict
+
+
+class DiscreteCommand(TypedDict):
+    category: str
+    categories: list[str]
+    key: str | None
 
 
 DEFAULT_BINDINGS = {
@@ -235,6 +242,7 @@ def _parse_default_bindings(default_path: Path) -> dict[str, str]:
 
 def _parse_default_pilot_commands(
     default_path: Path,
+    jester_only: bool = False,
 ) -> tuple[dict[str, tuple[tuple[str, ...], list[str]]], set[str]]:
     content = default_path.read_text(encoding="utf-8", errors="ignore")
     bindings = {}
@@ -265,11 +273,21 @@ def _parse_default_pilot_commands(
                 match = re.match(r"_\(\s*(['\"])(.*?)\1\s*\)", category_value)
                 if match:
                     categories = (match.group(2),)
+        is_jester = any(
+            category.strip().casefold() == "jester ai" for category in categories
+        )
         if (
             not action_name
             or any("axis" in category.lower() for category in categories)
-            or any(category.strip().casefold() == "jester ai" for category in categories)
+            or is_jester != jester_only
             or re.search(r"\baxis\b", action_name, re.IGNORECASE)
+        ):
+            continue
+        if jester_only and (
+            action_name in BINDING_NAMES
+            or action_name.casefold().startswith(
+                ("jester menu ", "jester context action")
+            )
         ):
             continue
 
@@ -354,6 +372,7 @@ def _apply_pilot_binding_diff(
 def _load_pilot_command_defaults(
     install_dir: Path,
     variant: str,
+    jester_only: bool = False,
 ) -> tuple[dict[str, tuple[tuple[str, ...], list[str]]], set[str]]:
     bindings = {}
     ambiguous_names = set()
@@ -372,7 +391,7 @@ def _load_pilot_command_defaults(
         if not default_path.is_file():
             continue
         parsed_bindings, parsed_ambiguous_names = _parse_default_pilot_commands(
-            default_path
+            default_path, jester_only=jester_only
         )
         bindings.update(parsed_bindings)
         ambiguous_names.update(parsed_ambiguous_names)
@@ -498,7 +517,20 @@ def load_f14_keybindings(aircraft_model: str | None) -> dict[str, str | None]:
 
 def load_f14_pilot_commands(
     aircraft_model: str | None,
-) -> dict[str, dict[str, str | None]] | None:
+) -> dict[str, DiscreteCommand] | None:
+    return _load_f14_discrete_commands(aircraft_model, jester_only=False)
+
+
+def load_f14_jester_shortcuts(
+    aircraft_model: str | None,
+) -> dict[str, DiscreteCommand] | None:
+    return _load_f14_discrete_commands(aircraft_model, jester_only=True)
+
+
+def _load_f14_discrete_commands(
+    aircraft_model: str | None,
+    jester_only: bool,
+) -> dict[str, DiscreteCommand] | None:
     profile = resolve_f14_profile(aircraft_model)
     if profile is None:
         return None
@@ -507,18 +539,22 @@ def load_f14_pilot_commands(
     install_dir = _find_dcs_install_dir()
     if install_dir is None:
         print(
-            "[DCS PARSER] DCS install was not found; full pilot keyboard "
-            "commands are unavailable."
+            "[DCS PARSER] DCS install was not found; "
+            f"{'Jester shortcuts' if jester_only else 'full pilot keyboard commands'} "
+            "are unavailable."
         )
         return None
 
     bindings, ambiguous_names = _load_pilot_command_defaults(
         install_dir,
         variant,
+        jester_only=jester_only,
     )
     if not bindings:
         print(
-            "[DCS PARSER] F-14 Pilot keyboard defaults were not found."
+            "[DCS PARSER] F-14 "
+            f"{'Jester shortcut' if jester_only else 'Pilot keyboard'} "
+            "defaults were not found."
         )
         return None
     translate = _load_dcs_input_translations(install_dir).gettext
@@ -578,10 +614,10 @@ def load_f14_pilot_commands(
             for name in conflicting_names:
                 bindings[name] = (bindings[name][0], [])
 
-    result = {}
+    result: dict[str, DiscreteCommand] = {}
     for action_name, (categories, keys) in bindings.items():
         translated_categories = [translate(category) for category in categories]
-        command = {
+        command: DiscreteCommand = {
             "category": translated_categories[0] if translated_categories else "",
             "categories": translated_categories,
             "key": keys[0] if keys else None,

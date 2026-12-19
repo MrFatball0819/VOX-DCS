@@ -116,6 +116,179 @@ class VoiceResourceLimitTests(unittest.TestCase):
             self.assertEqual(app.ollama_cpu_threads, 6)
             self.assertTrue(any("Invalid Ollama CPU thread" in str(call) for call in log.call_args_list))
 
+    def test_external_intent_model_is_loaded_and_used_by_ollama_manager(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        import main
+
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.json"
+            model = "hf.co/example/jester-gguf:Q4_K_M"
+            config.write_text(json.dumps({
+                "ollama_intent_model": model,
+                "faster_whisper_cuda_migration_done": True,
+            }), encoding="utf-8")
+            app = SimpleNamespace(
+                entry_ics=Mock(),
+                ollama_manager=Mock(),
+                _ollama_runtime_settings=None,
+                microphone_device_index=None,
+                microphone_device_name=None,
+                microphone_device_host_api=None,
+            )
+            app.entry_ics.get.return_value = ""
+            with patch.object(main, "CONFIG_DIR", Path(directory)), patch.object(
+                main, "CONFIG_FILE", config
+            ):
+                main.JesterAssistantApp.load_ics_config(app)
+                main.JesterAssistantApp.save_ics_config(app)
+            saved = json.loads(config.read_text(encoding="utf-8"))
+            self.assertEqual(saved["ollama_intent_model"], model)
+            self.assertIn("ics_binding", saved)
+            main.JesterAssistantApp._apply_ollama_runtime_settings(app)
+            self.assertEqual(app.ollama_intent_model, model)
+            self.assertEqual(app.ollama_manager.update_settings.call_args.args[2], model)
+
+    def test_selecting_intent_model_persists_and_updates_runtime(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        import main
+
+        with tempfile.TemporaryDirectory() as directory:
+            config = Path(directory) / "config.json"
+            config.write_text(json.dumps({
+                "ollama_intent_model": "old:trial",
+                "faster_whisper_cuda_migration_done": True,
+                "other_setting": "preserved",
+            }), encoding="utf-8")
+            app = SimpleNamespace(
+                entry_ics=Mock(),
+                action_executor=Mock(),
+                ollama_manager=Mock(),
+                ollama_model_menu=Mock(),
+                ollama_model_status=Mock(),
+                _ollama_runtime_settings=None,
+                microphone_device_index=None,
+                microphone_device_name=None,
+                microphone_device_host_api=None,
+            )
+            app.entry_ics.get.return_value = ""
+            app.save_ics_config = lambda: main.JesterAssistantApp.save_ics_config(app)
+            app._apply_ollama_runtime_settings = (
+                lambda: main.JesterAssistantApp._apply_ollama_runtime_settings(app)
+            )
+            with patch.object(main, "CONFIG_DIR", Path(directory)), patch.object(
+                main, "CONFIG_FILE", config
+            ):
+                main.JesterAssistantApp.load_ics_config(app)
+                main.JesterAssistantApp.on_ollama_intent_model_changed(
+                    app, "new:trial"
+                )
+                saved = json.loads(config.read_text(encoding="utf-8"))
+                self.assertEqual(saved["ollama_intent_model"], "new:trial")
+                self.assertEqual(saved["other_setting"], "preserved")
+                app.ollama_intent_model = "different"
+                main.JesterAssistantApp.load_ics_config(app)
+                self.assertEqual(app.ollama_intent_model, "new:trial")
+            app.action_executor.update_intent_model.assert_called_once_with("new:trial")
+            self.assertEqual(app.ollama_manager.update_settings.call_args.args[2], "new:trial")
+
+    def test_model_selection_does_not_change_runtime_when_save_fails(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        import main
+
+        app = SimpleNamespace(
+            ollama_intent_model="old:trial",
+            save_ics_config=Mock(return_value=False),
+            _last_config_save_error="permission denied",
+            action_executor=Mock(),
+            _apply_ollama_runtime_settings=Mock(),
+            ollama_model_menu=Mock(),
+            ollama_model_status=Mock(),
+        )
+        main.JesterAssistantApp.on_ollama_intent_model_changed(app, "new:trial")
+        self.assertEqual(app.ollama_intent_model, "old:trial")
+        app.ollama_model_menu.set.assert_called_once_with("old:trial")
+        app.action_executor.update_intent_model.assert_not_called()
+        app._apply_ollama_runtime_settings.assert_not_called()
+        self.assertIn(
+            "permission denied", app.ollama_model_status.configure.call_args.kwargs["text"]
+        )
+
+    def test_model_dropdown_preserves_current_model_when_refreshing(self):
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        from app_gui import F14JesterGUI
+
+        gui = SimpleNamespace(ollama_model_menu=Mock())
+        F14JesterGUI.set_ollama_model_options(gui, ["a:latest", "b:trial"], "saved:trial")
+        gui.ollama_model_menu.configure.assert_called_once_with(
+            values=["saved:trial", "a:latest", "b:trial"],
+            state="normal",
+        )
+        gui.ollama_model_menu.set.assert_called_once_with("saved:trial")
+
+    def test_refreshing_models_preserves_selection_and_reports_errors(self):
+        from http.client import IncompleteRead
+        from queue import Queue
+        from threading import Event
+        from types import SimpleNamespace
+        from unittest.mock import Mock
+
+        import main
+
+        app = SimpleNamespace(
+            _ollama_model_refreshing=False,
+            _ollama_model_results=Queue(),
+            _ollama_shutting_down=Event(),
+            ollama_intent_model="old:trial",
+            ollama_manager=Mock(),
+            ollama_model_refresh_button=Mock(),
+            ollama_model_status=Mock(),
+            set_ollama_model_options=Mock(),
+            after=Mock(),
+            log_state=Mock(),
+        )
+        app._load_ollama_models = lambda: main.JesterAssistantApp._load_ollama_models(app)
+        app._poll_ollama_models = lambda: main.JesterAssistantApp._poll_ollama_models(app)
+        app.ollama_manager.list_installed_models.return_value = ["new:trial"]
+        with patch("main.threading.Thread") as thread:
+            main.JesterAssistantApp.on_refresh_ollama_models(app)
+            thread.call_args.kwargs["target"]()
+        app.ollama_intent_model = "new:trial"
+        app._poll_ollama_models()
+        app.set_ollama_model_options.assert_called_once_with(["new:trial"], "new:trial")
+        self.assertFalse(app._ollama_model_refreshing)
+
+        for error, expected in (
+            (ConnectionError("offline"), "offline"),
+            (IncompleteRead(b""), "IncompleteRead"),
+        ):
+            with self.subTest(error=error):
+                app.set_ollama_model_options.reset_mock()
+                app.ollama_manager.list_installed_models.side_effect = error
+                with patch("main.threading.Thread") as thread:
+                    main.JesterAssistantApp.on_refresh_ollama_models(app)
+                    thread.call_args.kwargs["target"]()
+                app._poll_ollama_models()
+                app.set_ollama_model_options.assert_not_called()
+                self.assertIn(
+                    expected, app.ollama_model_status.configure.call_args.kwargs["text"]
+                )
+                self.assertEqual(app.ollama_intent_model, "new:trial")
+                app.ollama_model_refresh_button.configure.assert_called_with(state="normal")
+
     def test_thread_settings_update_asr_and_ollama_independently(self):
         from types import SimpleNamespace
         from unittest.mock import Mock
