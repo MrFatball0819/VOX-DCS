@@ -1,4 +1,4 @@
-# VOX-DCS 1.4.1-beta.2
+# VOX-DCS 1.4.2-beta.1
 
 This is a limited beta build for supervised testing with the DCS F-14A/B.
 `VOX-DCS-Beta.exe` is a single-file Windows application with compiled

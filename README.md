@@ -31,7 +31,7 @@ VOX-DCS is my daily driver on my VR rig (Ryzen 7 7800X3D, 32 GB RAM, RTX 5070 Ti
 
 ## 2. Download & Extract
 
-• Download VOX-DCS-1.4.1-beta.2.zip (or the latest release) from GitHub Releases and extract it to a user-writable folder (avoid Program Files so you can save voice corrections).
+• Download VOX-DCS-1.4.2-beta.1-x86-64.zip (or the latest release) from GitHub Releases and extract it to a user-writable folder (avoid Program Files so you can save voice corrections).
 
 ## 3. Install the DCS Export Script (Preserves Existing Exporters)
 

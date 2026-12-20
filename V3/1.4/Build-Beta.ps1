@@ -1,8 +1,14 @@
 param(
+    [string]$Version = "1.4.2-beta.1",
     [string]$OutputDirectory = (Join-Path $PSScriptRoot "nuitka-build")
 )
 
 $ErrorActionPreference = "Stop"
+
+if ($Version -notmatch '^(?<major>\d+)\.(?<minor>\d+)\.(?<patch>\d+)(?:-[0-9A-Za-z.-]+)?$') {
+    throw "Invalid release version: $Version"
+}
+$fileVersion = "$($Matches.major).$($Matches.minor).$($Matches.patch).0"
 
 $projectRoot = $PSScriptRoot
 $repositoryRoot = (Resolve-Path (Join-Path $projectRoot "..\..")).Path
@@ -20,9 +26,9 @@ $arguments = @(
     "--target-arch=x86_64",
     "--assume-yes-for-downloads",
     "--windows-console-mode=disable",
-    "--windows-file-version=1.4.1.0",
-    "--windows-product-version=1.4.1.0",
-    "--product-name=VOX-DCS 1.4.1-beta.2",
+    "--windows-file-version=$fileVersion",
+    "--windows-product-version=$fileVersion",
+    "--product-name=VOX-DCS $Version",
     "--output-dir=$outputDirectory",
     "--output-filename=VOX-DCS-Beta.exe",
     "--enable-plugin=tk-inter",

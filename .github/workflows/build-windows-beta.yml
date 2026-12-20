@@ -2,9 +2,12 @@ name: Build Windows beta
 
 on:
   workflow_dispatch:
+  push:
+    tags:
+      - '1.4.2-beta.*'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -21,6 +24,15 @@ jobs:
         with:
           python-version: '3.13.0'
           architecture: x64
+
+      - name: Set package version
+        shell: pwsh
+        run: |
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { '1.4.2-beta.1' }
+          if ($version -notmatch '^1\.4\.2-beta\.\d+$') {
+            throw "Unsupported beta release version: $version"
+          }
+          "VOX_DCS_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Install pinned build dependencies
         shell: pwsh
@@ -52,9 +64,9 @@ jobs:
       - name: Build portable executable
         shell: pwsh
         run: |
-          & '.\V3\1.4\Build-Beta.ps1'
+          & '.\V3\1.4\Build-Beta.ps1' -Version $env:VOX_DCS_VERSION
 
-      - name: Create test package
+      - name: Create release package
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -66,15 +78,31 @@ jobs:
           Copy-Item -LiteralPath 'V3\1.4\nuitka-build\vox_dcs_notifications.lua' -Destination $stage
           Copy-Item -LiteralPath 'V3\1.4\Scripts\vox_dcs_export.lua' -Destination (Join-Path $stage 'Scripts')
           Copy-Item -LiteralPath 'V3\1.4\BETA-README.md' -Destination $stage
-          $archive = Join-Path $output 'VOX-DCS-Beta-x86-64.zip'
+          $archiveName = "VOX-DCS-$env:VOX_DCS_VERSION-x86-64.zip"
+          $archive = Join-Path $output $archiveName
           Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $archive -CompressionLevel Fastest
           $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash
-          "$hash  VOX-DCS-Beta-x86-64.zip" | Set-Content -LiteralPath (Join-Path $output 'SHA256SUMS.txt') -Encoding ascii
+          "$hash  $archiveName" | Set-Content -LiteralPath (Join-Path $output 'SHA256SUMS.txt') -Encoding ascii
 
-      - name: Upload test package
+      - name: Upload package artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: VOX-DCS-Beta-x86-64
+          name: VOX-DCS-${{ env.VOX_DCS_VERSION }}-x86-64
           path: ${{ runner.temp }}\vox-dcs-beta-artifact\
           if-no-files-found: error
           retention-days: 7
+
+      - name: Publish GitHub prerelease
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP "vox-dcs-beta-artifact\VOX-DCS-$env:VOX_DCS_VERSION-x86-64.zip"
+          $checksums = Join-Path $env:RUNNER_TEMP 'vox-dcs-beta-artifact\SHA256SUMS.txt'
+          gh release create $env:GITHUB_REF_NAME $archive $checksums `
+            --title "VOX-DCS $env:VOX_DCS_VERSION" `
+            --prerelease `
+            --generate-notes `
+            --verify-tag
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
