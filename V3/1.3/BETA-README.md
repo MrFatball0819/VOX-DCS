@@ -232,15 +232,17 @@ recovery path.
 
 ### Manual radio frequency entry
 
-For the mapped AN/ARC-182, say "Jester, tune manual" to open its frequency
-wheel, then speak the frequency (for example, "251 point 500"). You can also
-say "Jester, tune manual 251 point 500" as one command. VOX-DCS enters the
-hundreds, tens, ones, and first decimal through the digit wheel. The final two
-decimal digits are selected using the dedicated `00`, `25`, `50`, or `75` menu
-option—not by typing them as a number. This matters for upper frequencies such
-as 399.975 MHz, where entering the whole value numerically can stall at the
-suffix. Frequencies must be between 30.000 and 399.975 MHz in 25 kHz steps.
-The current menu mapping does not expose the legacy ARC-159 Tune Manual route.
+For the mapped AN/ARC-182, the previously tested flow is two commands: say
+"Jester, tune manual" to open its frequency wheel, then speak the frequency
+(for example, "251 point 500"). The parser also accepts
+"Jester, tune manual 251 point 500" as one command, but that combined flow has
+not been confirmed in-game. VOX-DCS enters the hundreds, tens, ones, and first
+decimal through the digit wheel. The final two decimal digits are selected
+using the dedicated `00`, `25`, `50`, or `75` menu option—not by typing them
+as a number. This matters for upper frequencies such as 399.975 MHz, where
+entering the whole value numerically can stall at the suffix. Frequencies
+must be between 30.000 and 399.975 MHz in 25 kHz steps. The current menu
+mapping does not expose the legacy ARC-159 Tune Manual route.
 
 ### TACAN channel entry
 

@@ -1,0 +1,28 @@
+{
+  "version": "1.0.0",
+  "commands": [
+    {
+      "action_id": "carrier.catapult_hook_up",
+      "display_name": "Catapult Hook Up",
+      "type": "key_press",
+      "intent_synonyms": [
+        "catapult hook up",
+        "hook up catapult",
+        "hooked up"
+      ],
+      "key": "u"
+    },
+    {
+      "action_id": "carrier.catapult_salute",
+      "display_name": "Catapult Salute",
+      "type": "key_press",
+      "intent_synonyms": [
+        "salute",
+        "catapult salute",
+        "salute for catapult launch",
+        "salute to launch"
+      ],
+      "key": "lshift+u"
+    }
+  ]
+}

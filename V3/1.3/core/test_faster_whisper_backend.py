@@ -17,6 +17,7 @@ class FasterWhisperBackendTests(unittest.TestCase):
         engine = JesterVoiceEngine.__new__(JesterVoiceEngine)
         engine.backend_lock = RLock()
         engine.recognition_settings_lock = RLock()
+        engine.recognition_inference_lock = RLock()
         engine.recognition_backend = "faster_whisper_small_en"
         engine.use_whisper_prompt = True
         engine.cpu_inference_threads = 4
@@ -194,8 +195,15 @@ class FasterWhisperBackendTests(unittest.TestCase):
             calls[0][1],
             {
                 "language": "en",
+                "beam_size": 1,
+                "vad_filter": True,
                 "condition_on_previous_text": False,
                 "initial_prompt": "DCS F-14: TID",
+                "temperature": 0.0,
+                "no_speech_threshold": 0.6,
+                "compression_ratio_threshold": 2.4,
+                "log_prob_threshold": -1.0,
+                "hallucination_silence_threshold": 0.3,
             },
         )
 

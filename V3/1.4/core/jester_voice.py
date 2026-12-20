@@ -5,7 +5,6 @@ import queue
 import math
 from contextlib import contextmanager
 from datetime import datetime, timezone
-from pathlib import Path
 import numpy as np
 import sounddevice as sd
 import whisper
@@ -18,7 +17,12 @@ from whisper.tokenizer import get_tokenizer
 class JesterVoiceEngine:
     MAX_PROMPT_TOKENS = 128
     MAX_STATIC_PROMPT_TOKENS = 88
+    MAX_RETRY_HOTWORDS = 24
     SILENCE_RMS_THRESHOLD = 10 ** (-45 / 20)
+    PTT_RELEASE_TAIL_SECONDS = 2.0
+    PARAKEET_PTT_RELEASE_TAIL_SECONDS = 1.0
+    FASTER_WHISPER_BACKENDS = {"faster_whisper_small_en", "faster_whisper_medium_en"}
+    WHISPER_BACKENDS = FASTER_WHISPER_BACKENDS | {"whisper_small_en"}
 
     def __init__(
         self,
@@ -35,15 +39,18 @@ class JesterVoiceEngine:
         microphone_device_host_api=None,
         microphone_boost_db=0,
         on_voice_activity=None,
+        get_retry_vocabulary_func=None,
     ):
         self.get_active_binding = get_active_binding_func
         self.on_transcription = on_transcription
         self.on_voice_activity = on_voice_activity
         self.model_name = model_name
         self.get_menu_vocabulary = get_menu_vocabulary_func
+        self.get_retry_vocabulary = get_retry_vocabulary_func
         self.on_status_update = on_status_update
         self.recognition_settings_lock = threading.Lock()
         self.backend_lock = threading.RLock()
+        self.recognition_inference_lock = threading.RLock()
         self.recognition_backend = recognition_backend
         self.use_whisper_prompt = use_whisper_prompt
         if (
@@ -70,7 +77,7 @@ class JesterVoiceEngine:
         self._microphone_change_event = threading.Event()
         self._microphone_error = None
         self.set_microphone_boost_db(microphone_boost_db)
-        self.parakeet_backend = None
+        self.sherpa_parakeet_backend = None
         
         self.vocab_path = (
             get_application_resource_root() / "core" / "vocabulary.json"
@@ -78,12 +85,15 @@ class JesterVoiceEngine:
         
         self.model = None
         self.faster_whisper_model = None
+        self.sherpa_backend = None
         self.faster_whisper_device = None
         self._faster_whisper_cpu_threads = None
+        self._faster_whisper_model_name = None
         self._torch_thread_count = None
         self.is_running = False
         self.is_recording = False
         self.audio_frames = []
+        self._audio_capture_lock = threading.Lock()
         self.sample_rate = 16000  # Whisper expects 16kHz audio
         self.input_sample_rate = self.sample_rate
         self.ptt_raw_input_binding = None
@@ -91,6 +101,9 @@ class JesterVoiceEngine:
 
         # Prompt storage
         self.is_ptt_active = False
+        self._ptt_pressed_at = None
+        self._ptt_tail_deadline = None
+        self._last_ptt_duration_seconds = None
         self.initial_prompt = ""
         self.prompt_tokenizer = None
         self.transcription_queue = queue.Queue()
@@ -135,7 +148,9 @@ class JesterVoiceEngine:
         if backend not in {
             "whisper_small_en",
             "faster_whisper_small_en",
-            "nvidia_parakeet_0_6b_v2",
+            "faster_whisper_medium_en",
+            "sherpa_parakeet_v2_int8",
+            "sherpa_onnx_jester_synthetic",
         }:
             raise ValueError(f"Unsupported recognition backend: {backend}")
         if (
@@ -154,16 +169,12 @@ class JesterVoiceEngine:
             self.use_whisper_prompt = bool(use_whisper_prompt)
             if cpu_inference_threads is not None:
                 self.cpu_inference_threads = cpu_inference_threads
-        if self.parakeet_backend is not None and cpu_inference_threads is not None:
-            self.parakeet_backend.set_cpu_inference_threads(
-                cpu_inference_threads
-            )
         prompt_state = (
             "with vocabulary prompt"
             if use_whisper_prompt
-            and backend in {"whisper_small_en", "faster_whisper_small_en"}
+            and backend in self.WHISPER_BACKENDS
             else "without vocabulary prompt"
-            if backend in {"whisper_small_en", "faster_whisper_small_en"}
+            if backend in self.WHISPER_BACKENDS
             else "prompt not applicable"
         )
         self._update_status(
@@ -177,10 +188,14 @@ class JesterVoiceEngine:
 
     @staticmethod
     def _backend_name(backend):
-        if backend == "nvidia_parakeet_0_6b_v2":
-            return "NVIDIA Parakeet TDT 0.6B V2"
+        if backend == "sherpa_parakeet_v2_int8":
+            return "Parakeet TDT V2 INT8 (experimental)"
+        if backend == "sherpa_onnx_jester_synthetic":
+            return "Sherpa-ONNX Jester Synthetic (experimental)"
         if backend == "faster_whisper_small_en":
             return "faster-whisper small.en"
+        if backend == "faster_whisper_medium_en":
+            return "faster-whisper medium.en"
         return "Whisper small.en"
 
     def _report_backend_error(self, backend, error):
@@ -215,6 +230,7 @@ class JesterVoiceEngine:
                         self.faster_whisper_model = None
                         self.faster_whisper_device = None
                         self._faster_whisper_cpu_threads = None
+                        self._faster_whisper_model_name = None
                         gc.collect()
 
                     device = "cpu"
@@ -239,17 +255,24 @@ class JesterVoiceEngine:
                     )
                 return
 
-            if backend == "faster_whisper_small_en":
+            if backend in self.FASTER_WHISPER_BACKENDS:
+                model_name = (
+                    "medium.en" if backend == "faster_whisper_medium_en"
+                    else self.model_name
+                )
                 if (
                     self.faster_whisper_model is not None
-                    and self._faster_whisper_cpu_threads
-                    != self.cpu_inference_threads
+                    and (
+                        self._faster_whisper_cpu_threads != self.cpu_inference_threads
+                        or self._faster_whisper_model_name != model_name
+                    )
                 ):
                     import gc
 
                     self.faster_whisper_model = None
                     self.faster_whisper_device = None
                     self._faster_whisper_cpu_threads = None
+                    self._faster_whisper_model_name = None
                     gc.collect()
                 if self.faster_whisper_model is None:
                     import gc
@@ -260,12 +283,12 @@ class JesterVoiceEngine:
                         gc.collect()
 
                     self._update_status(
-                        f"Loading faster-whisper {self.model_name} on CPU "
+                        f"Loading faster-whisper {model_name} on CPU "
                         f"({self.cpu_inference_threads} threads)...",
                         "orange",
                     )
                     self.faster_whisper_model = WhisperModel(
-                        self.model_name,
+                        model_name,
                         device="cpu",
                         compute_type="int8",
                         cpu_threads=self.cpu_inference_threads,
@@ -274,6 +297,7 @@ class JesterVoiceEngine:
                     self._faster_whisper_cpu_threads = (
                         self.cpu_inference_threads
                     )
+                    self._faster_whisper_model_name = model_name
                     if self.prompt_tokenizer is None:
                         self.prompt_tokenizer = get_tokenizer(
                             multilingual=False,
@@ -281,34 +305,54 @@ class JesterVoiceEngine:
                         )
                         self.initial_prompt = self._load_vocabulary_prompt()
                     self._update_status(
-                        f"faster-whisper {self.model_name} ready on "
+                        f"faster-whisper {model_name} ready on "
                         f"{self.faster_whisper_device}.",
                         "green",
                     )
                 return
 
-            if backend == "nvidia_parakeet_0_6b_v2":
-                if self.parakeet_backend is None:
-                    from parakeet_backend import ParakeetBackend
+            if backend == "sherpa_parakeet_v2_int8":
+                if self.sherpa_parakeet_backend is None:
+                    from sherpa_parakeet_backend import SherpaParakeetBackend
 
-                    self.parakeet_backend = ParakeetBackend(
+                    self.sherpa_parakeet_backend = SherpaParakeetBackend(
                         on_log=self._log_parakeet_status,
                         cpu_inference_threads=self.cpu_inference_threads,
                     )
                 else:
-                    self.parakeet_backend.set_cpu_inference_threads(
+                    self.sherpa_parakeet_backend.set_cpu_inference_threads(
                         self.cpu_inference_threads
                     )
-                self._update_status(
-                    "Loading NVIDIA Parakeet TDT 0.6B V2...",
-                    "orange",
-                )
-                self.parakeet_backend.start()
-                self._update_status(
-                    "NVIDIA Parakeet TDT 0.6B V2 ready.",
-                    "green",
-                )
+                self._update_status("Loading experimental Parakeet TDT V2 INT8...", "orange")
+                self.sherpa_parakeet_backend.start()
+                self._update_status("Experimental Parakeet TDT V2 INT8 ready on CPU.", "green")
                 return
+
+            if backend == "sherpa_onnx_jester_synthetic":
+                if (
+                    self.sherpa_backend is None
+                    or not self.sherpa_backend.experimental
+                    or not self.sherpa_backend.synthetic
+                ):
+                    from sherpa_onnx_backend import SherpaOnnxBackend
+
+                    self.sherpa_backend = None
+                    self.sherpa_backend = SherpaOnnxBackend(
+                        on_log=self._log_parakeet_status,
+                        cpu_inference_threads=self.cpu_inference_threads,
+                        experimental=True,
+                        synthetic=True,
+                    )
+                else:
+                    self.sherpa_backend.set_cpu_inference_threads(
+                        self.cpu_inference_threads
+                    )
+                name = self._backend_name(backend)
+                self._update_status(f"Loading {name}...", "orange")
+                self.sherpa_backend.start()
+                self._update_status(f"{name} ready on CPU.", "green")
+                return
+
             raise ValueError(f"Unsupported recognition backend: {backend}")
 
     def _load_vocabulary_prompt(self) -> str:
@@ -391,9 +435,151 @@ class JesterVoiceEngine:
             prompt = candidate
         return prompt
 
+    def _get_retry_prompt(self, prompt, terms):
+        if self.prompt_tokenizer is None:
+            return prompt
+        prompt = prompt or "DCS F-14:"
+        for term in terms:
+            candidate = f"{prompt} {term.rstrip('.,;')};"
+            if (
+                len(self.prompt_tokenizer.encode(candidate))
+                > self.MAX_PROMPT_TOKENS
+            ):
+                continue
+            prompt = candidate
+        return prompt
+
+    def retranscribe_audio(self, audio_samples, domain, transcript):
+        backend, use_whisper_prompt = self._get_recognition_settings()
+        if backend in {
+            "sherpa_parakeet_v2_int8",
+            "sherpa_onnx_jester_synthetic",
+        }:
+            self._update_status(
+                "Category retry is unavailable for this ASR backend.",
+                "orange",
+            )
+            return None
+        if not use_whisper_prompt:
+            self._update_status(
+                "Category retry skipped because Whisper vocabulary hints are disabled.",
+                "orange",
+            )
+            return None
+
+        started_at = time.perf_counter()
+        with self.recognition_inference_lock:
+            self._ensure_backend(backend)
+            retry_vocabulary = getattr(
+                self,
+                "get_retry_vocabulary",
+                None,
+            )
+            terms = (
+                retry_vocabulary(transcript, domain)
+                if retry_vocabulary is not None
+                else []
+            )
+            prompt = self.initial_prompt
+            hotwords = None
+            if backend in self.FASTER_WHISPER_BACKENDS:
+                hotwords = (
+                    " ; ".join(terms[:self.MAX_RETRY_HOTWORDS]) or None
+                )
+            else:
+                prompt = self._get_retry_prompt(prompt, terms)
+
+            text, inference_device = self._transcribe_once(
+                np.asarray(audio_samples, dtype=np.float32),
+                backend,
+                prompt,
+                hotwords,
+                ensure_backend=False,
+            )
+        return {
+            "transcript": text,
+            "domain": domain,
+            "hotwords": hotwords,
+            "prompt": prompt,
+            "inference_device": inference_device,
+            "duration_seconds": round(time.perf_counter() - started_at, 3),
+        }
+
+    def _transcribe_once(
+        self,
+        audio_np,
+        backend,
+        prompt_text,
+        hotwords=None,
+        ensure_backend=True,
+    ):
+        with self.recognition_inference_lock:
+            if ensure_backend:
+                self._ensure_backend(backend)
+            if backend in self.FASTER_WHISPER_BACKENDS:
+                kwargs = {
+                    "language": "en",
+                    "beam_size": 1,
+                    "vad_filter": True,
+                    "condition_on_previous_text": False,
+                    "initial_prompt": prompt_text,
+                    "temperature": 0.0,
+                    "no_speech_threshold": 0.6,
+                    "compression_ratio_threshold": 2.4,
+                    "log_prob_threshold": -1.0,
+                    "hallucination_silence_threshold": 0.3,
+                }
+                if hotwords:
+                    kwargs["hotwords"] = hotwords
+                segments, _ = self.faster_whisper_model.transcribe(
+                    audio_np,
+                    **kwargs,
+                )
+                text = "".join(
+                    segment.text for segment in segments
+                ).strip()
+                return text, self.faster_whisper_device
+            if backend == "whisper_small_en":
+                result = self.model.transcribe(
+                    audio_np,
+                    language="en",
+                    beam_size=1,
+                    condition_on_previous_text=False,
+                    initial_prompt=prompt_text,
+                    temperature=0.0,
+                    no_speech_threshold=0.6,
+                    compression_ratio_threshold=2.4,
+                    logprob_threshold=-1.0,
+                    fp16=False,
+                )
+                return result.get("text", "").strip(), str(self.model.device)
+
+            if backend == "sherpa_parakeet_v2_int8":
+                text = self.sherpa_parakeet_backend.transcribe(
+                    audio_np, self.sample_rate
+                )
+                return text, self.sherpa_parakeet_backend.device
+
+            if backend == "sherpa_onnx_jester_synthetic":
+                context_terms = (
+                    self.get_menu_vocabulary()
+                    if self.get_menu_vocabulary is not None
+                    else []
+                )
+                text = self.sherpa_backend.transcribe(
+                    audio_np,
+                    self.sample_rate,
+                    context_terms,
+                )
+                return text.strip(), self.sherpa_backend.device
+
+            raise ValueError(f"Unsupported recognition backend: {backend}")
+
     def _audio_callback(self, indata, frames, time_info, status):
         """Sounddevice callback to continuously capture microphone frames when recording."""
-        if self.is_recording:
+        with self._audio_capture_lock:
+            if not self.is_recording:
+                return
             gain = 10 ** (self.microphone_boost_db / 20)
             audio = (
                 indata
@@ -501,33 +687,65 @@ class JesterVoiceEngine:
 
                 active_binding = self.get_active_binding()
                 is_currently_pressed = self._check_binding_pressed(active_binding)
-
-                if is_currently_pressed and not self.is_ptt_active:
-                    # ICS Pressed down - Open mic session
-                    self.is_ptt_active = True
-                    self.audio_frames = []
-                    self.is_recording = True
-                    self._notify_voice_activity()
-                    self.on_transcription("[Voice] ICS Active: Listening...")
-
-                elif not is_currently_pressed and self.is_ptt_active:
-                    # ICS Released - Close session and flush any remaining buffer
-                    self.is_ptt_active = False
-                    self.is_recording = False
-                    self.on_transcription("[Voice] ICS Released.")
-                    
-                    if self.audio_frames:
-                        audio_np = np.concatenate(self.audio_frames, axis=0).flatten()
-                        self.audio_frames = []
-                        self._enqueue_transcription(audio_np)
-                    self._notify_voice_activity()
+                self._handle_ptt_state(is_currently_pressed, time.perf_counter())
 
                 self._microphone_change_event.wait(chunk_check_interval)
 
+    def _handle_ptt_state(self, is_pressed, now):
+        if is_pressed and not self.is_ptt_active:
+            if self._ptt_tail_deadline is not None:
+                self._finish_audio_capture()
+            self.is_ptt_active = True
+            self._ptt_pressed_at = now
+            with self._audio_capture_lock:
+                self.audio_frames = []
+                self.is_recording = True
+            self._notify_voice_activity()
+            self.on_transcription("[Voice] ICS Active: Listening...")
+        elif not is_pressed and self.is_ptt_active:
+            self.is_ptt_active = False
+            if self._ptt_pressed_at is not None:
+                self._last_ptt_duration_seconds = now - self._ptt_pressed_at
+            self._ptt_pressed_at = None
+            backend, _ = self._get_recognition_settings()
+            if backend in self.FASTER_WHISPER_BACKENDS:
+                self.on_transcription("[Voice] ICS Released.")
+                self._finish_audio_capture()
+            else:
+                tail_seconds = (
+                    self.PARAKEET_PTT_RELEASE_TAIL_SECONDS
+                    if backend == "sherpa_parakeet_v2_int8"
+                    else self.PTT_RELEASE_TAIL_SECONDS
+                )
+                self._ptt_tail_deadline = now + tail_seconds
+                self.on_transcription(
+                    "[Voice] ICS Released. Recording "
+                    f"{tail_seconds:g}-second microphone tail..."
+                )
+        elif (
+            not is_pressed
+            and self._ptt_tail_deadline is not None
+            and now >= self._ptt_tail_deadline
+        ):
+            self._finish_audio_capture()
+
+    def _finish_audio_capture(self):
+        self._ptt_tail_deadline = None
+        with self._audio_capture_lock:
+            self.is_recording = False
+            frames = self.audio_frames
+            self.audio_frames = []
+        if frames:
+            self._enqueue_transcription(np.concatenate(frames, axis=0).flatten())
+        self._notify_voice_activity()
+
     def _reset_audio_capture(self):
         self.is_ptt_active = False
-        self.is_recording = False
-        self.audio_frames = []
+        self._ptt_pressed_at = None
+        self._ptt_tail_deadline = None
+        with self._audio_capture_lock:
+            self.is_recording = False
+            self.audio_frames = []
         self._notify_voice_activity()
 
     @contextmanager
@@ -713,12 +931,15 @@ class JesterVoiceEngine:
         self._update_status(message, "#EF4444")
 
     def _enqueue_transcription(self, audio_np):
-        self.transcription_queue.put((audio_np, time.perf_counter()))
+        self.transcription_queue.put(
+            (np.array(audio_np, dtype=np.float32, copy=True), time.perf_counter())
+        )
         self._notify_voice_activity()
 
     def _notify_voice_activity(self):
         is_active = (
             self.is_ptt_active
+            or self.is_recording
             or self.transcription_queue.unfinished_tasks > 0
             or self.transcript_event_queue.unfinished_tasks > 0
         )
@@ -791,16 +1012,17 @@ class JesterVoiceEngine:
             "backend_id": backend,
             "backend_name": self._backend_name(backend),
             "model": (
-                "nvidia/parakeet-tdt-0.6b-v2"
-                if backend == "nvidia_parakeet_0_6b_v2"
+                "sherpa-onnx/nemo-parakeet-tdt-0.6b-v2-int8"
+                if backend == "sherpa_parakeet_v2_int8"
+                else "sherpa-onnx/jester-synthetic-experimental"
+                if backend == "sherpa_onnx_jester_synthetic"
+                else "medium.en"
+                if backend == "faster_whisper_medium_en"
                 else self.model_name
             ),
             "whisper_prompt_enabled": (
                 use_whisper_prompt
-                if backend in {
-                    "whisper_small_en",
-                    "faster_whisper_small_en",
-                }
+                if backend in self.WHISPER_BACKENDS
                 else None
             ),
             "whisper_prompt": None,
@@ -812,6 +1034,10 @@ class JesterVoiceEngine:
             "inference_device": None,
             "cpu_inference_threads": self.cpu_inference_threads,
             "queue_wait_seconds": round(started_at - queued_at, 3),
+            "ptt_duration_seconds": round(
+                getattr(self, "_last_ptt_duration_seconds", None) or 0.0,
+                3,
+            ),
         }
         prompt_text = None
         try:
@@ -853,39 +1079,18 @@ class JesterVoiceEngine:
                 )
                 return
 
-            self._ensure_backend(backend)
-            if backend in {"whisper_small_en", "faster_whisper_small_en"}:
-                is_faster_whisper = backend == "faster_whisper_small_en"
+            with self.recognition_inference_lock:
+                self._ensure_backend(backend)
                 prompt_text = (
                     self._get_transcription_prompt()
-                    if use_whisper_prompt
+                    if use_whisper_prompt and backend in self.WHISPER_BACKENDS
                     else None
                 )
-                if is_faster_whisper:
-                    metadata["inference_device"] = self.faster_whisper_device
-                    segments, _info = self.faster_whisper_model.transcribe(
-                        audio_np,
-                        language="en",
-                        condition_on_previous_text=False,
-                        initial_prompt=prompt_text,
-                    )
-                    text = "".join(
-                        segment.text for segment in segments
-                    ).strip()
-                else:
-                    metadata["inference_device"] = str(self.model.device)
-                    result = self.model.transcribe(
-                        audio_np,
-                        language="en",
-                        condition_on_previous_text=False,
-                        initial_prompt=prompt_text,
-                    )
-                    text = result.get("text", "").strip()
-            else:
-                metadata["inference_device"] = self.parakeet_backend.device
-                text = self.parakeet_backend.transcribe(
+                text, metadata["inference_device"] = self._transcribe_once(
                     audio_np,
-                    self.sample_rate,
+                    backend,
+                    prompt_text,
+                    ensure_backend=False,
                 )
 
             duration = time.perf_counter() - started_at
@@ -903,7 +1108,10 @@ class JesterVoiceEngine:
             self._queue_transcript_event(
                 f"[VOICE PERF] Transcription took "
                 f"{duration:.2f}s "
-                f"(queue wait {started_at - queued_at:.2f}s)."
+                f"(queue wait {started_at - queued_at:.2f}s, "
+                f"PTT {metadata['ptt_duration_seconds']:.2f}s, "
+                f"audio {metadata['audio_duration_seconds']:.2f}s, "
+                f"RMS {metadata.get('audio_rms', 0.0):.6f})."
             )
 
             if text:
@@ -941,5 +1149,3 @@ class JesterVoiceEngine:
 
     def stop(self):
         self.is_running = False
-        if self.parakeet_backend is not None:
-            self.parakeet_backend.stop()

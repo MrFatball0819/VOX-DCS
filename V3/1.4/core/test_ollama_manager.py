@@ -33,6 +33,24 @@ class OllamaManagerTests(unittest.TestCase):
         manager._process_lock = RLock()
         return manager
 
+    def test_lists_installed_models_and_reports_unavailable_server(self):
+        manager = self.make_manager()
+        with patch.object(manager, "_get_models", return_value=[
+            {"name": "z-model:latest"},
+            {"model": "a-model:trial"},
+            {"name": "z-model:latest"},
+        ]):
+            self.assertEqual(
+                manager.list_installed_models(),
+                ["a-model:trial", "z-model:latest"],
+            )
+        with patch.object(manager, "_get_models", return_value=None):
+            with self.assertRaisesRegex(ConnectionError, "Ollama"):
+                manager.list_installed_models()
+        with patch.object(manager, "_get_models", return_value=[{}]):
+            with self.assertRaisesRegex(ValueError, "model"):
+                manager.list_installed_models()
+
     def test_warms_installed_model_on_existing_server(self):
         manager = self.make_manager()
         installed = json.dumps(

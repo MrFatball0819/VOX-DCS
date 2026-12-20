@@ -1,6 +1,14 @@
+import gettext
 import os
 import re
 from pathlib import Path
+from typing import TypedDict
+
+
+class DiscreteCommand(TypedDict):
+    category: str
+    categories: list[str]
+    key: str | None
 
 
 DEFAULT_BINDINGS = {
@@ -18,6 +26,7 @@ DEFAULT_BINDINGS = {
 }
 
 PILOT_INPUT_DIRECTORIES = {
+    "shared": Path("Mods") / "aircraft" / "F14" / "Input" / "F-14" / "keyboard",
     "ab": Path("Mods") / "aircraft" / "F14" / "Input" / "F-14-Pilot" / "keyboard",
     "bu": Path("Mods") / "aircraft" / "F14" / "Input" / "F-14B-Pilot" / "keyboard",
 }
@@ -111,8 +120,8 @@ def _find_dcs_install_dir() -> Path | None:
     )
     for candidate in candidates:
         if any(
-            (candidate / input_directory / "default.lua").is_file()
-            for input_directory in PILOT_INPUT_DIRECTORIES.values()
+            (candidate / PILOT_INPUT_DIRECTORIES[variant] / "default.lua").is_file()
+            for variant in ("ab", "bu")
         ):
             return candidate
     return None
@@ -231,7 +240,78 @@ def _parse_default_bindings(default_path: Path) -> dict[str, str]:
     return bindings
 
 
-def _parse_diff_bindings(diff_path: Path) -> dict[str, dict[str, list[str]]]:
+def _parse_default_pilot_commands(
+    default_path: Path,
+    jester_only: bool = False,
+) -> tuple[dict[str, tuple[tuple[str, ...], list[str]]], set[str]]:
+    content = default_path.read_text(encoding="utf-8", errors="ignore")
+    bindings = {}
+    ambiguous_names = set()
+    entry_pattern = re.compile(
+        r"^\s*\{(?=[^\n]*\bname\s*=\s*_\(['\"]([^'\"]+)['\"]\))[^\n]*",
+        re.MULTILINE,
+    )
+    for line_match in entry_pattern.finditer(content):
+        line = line_match.group(0)
+        name_match = re.search(r"\bname\s*=\s*_\(['\"]([^'\"]+)['\"]\)", line)
+        category_match = re.search(r"\bcategory\s*=\s*", line)
+        if name_match is None:
+            continue
+        action_name = name_match.group(1).strip()
+        categories = ()
+        if category_match:
+            category_value = line[category_match.end():].lstrip()
+            if category_value.startswith("{"):
+                category_value = _extract_table(category_value, 0) or ""
+                categories = tuple(
+                    match.group(2)
+                    for match in re.finditer(
+                        r"_\(\s*(['\"])(.*?)\1\s*\)", category_value
+                    )
+                )
+            else:
+                match = re.match(r"_\(\s*(['\"])(.*?)\1\s*\)", category_value)
+                if match:
+                    categories = (match.group(2),)
+        is_jester = any(
+            category.strip().casefold() == "jester ai" for category in categories
+        )
+        if (
+            not action_name
+            or any("axis" in category.lower() for category in categories)
+            or is_jester != jester_only
+            or re.search(r"\baxis\b", action_name, re.IGNORECASE)
+        ):
+            continue
+        if jester_only and (
+            action_name in BINDING_NAMES
+            or action_name.casefold().startswith(
+                ("jester menu ", "jester context action")
+            )
+        ):
+            continue
+
+        combos_start = re.search(r"\bcombos\s*=\s*", line)
+        combos = []
+        if combos_start is not None:
+            opening_brace = line.find("{", combos_start.end())
+            combo_table = _extract_table(line, opening_brace)
+            if combo_table is not None:
+                combos = _parse_combos(combo_table)
+        if action_name in bindings:
+            ambiguous_names.add(action_name)
+        else:
+            bindings[action_name] = (categories, combos)
+
+    for action_name in ambiguous_names:
+        bindings.pop(action_name, None)
+    return bindings, ambiguous_names
+
+
+def _parse_diff_bindings(
+    diff_path: Path,
+    binding_names: dict[str, str] | None = BINDING_NAMES,
+) -> dict[str, dict[str, list[str]]]:
     content = diff_path.read_text(encoding="utf-8", errors="ignore")
     entry_starts = list(
         re.finditer(r"^\s*\[\"([^\"]+)\"\]\s*=\s*\{", content, re.MULTILINE)
@@ -245,7 +325,10 @@ def _parse_diff_bindings(diff_path: Path) -> dict[str, dict[str, list[str]]]:
         if entry_text is None:
             continue
         name_match = re.search(r"\[\"name\"\]\s*=\s*\"([^\"]+)\"", entry_text)
-        if name_match is None or name_match.group(1) not in BINDING_NAMES:
+        if name_match is None or (
+            binding_names is not None
+            and name_match.group(1) not in binding_names
+        ):
             continue
 
         binding_changes = {"added": [], "removed": []}
@@ -262,6 +345,81 @@ def _parse_diff_bindings(diff_path: Path) -> dict[str, dict[str, list[str]]]:
                 binding_changes[change_name] = _parse_combos(change_table)
         result[name_match.group(1)] = binding_changes
     return result
+
+
+def _apply_pilot_binding_diff(
+    bindings: dict[str, tuple[tuple[str, ...], list[str]]],
+    changes: dict[str, dict[str, list[str]]],
+    ambiguous_names: set[str],
+) -> None:
+    for action_name, change in changes.items():
+        if action_name not in bindings or action_name in ambiguous_names:
+            continue
+        remaining = [
+            combo
+            for combo in bindings[action_name][1]
+            if combo not in change["removed"]
+        ]
+        if change["added"]:
+            bindings[action_name] = (
+                bindings[action_name][0],
+                [change["added"][0]],
+            )
+        else:
+            bindings[action_name] = (bindings[action_name][0], remaining)
+
+
+def _load_pilot_command_defaults(
+    install_dir: Path,
+    variant: str,
+    jester_only: bool = False,
+) -> tuple[dict[str, tuple[tuple[str, ...], list[str]]], set[str]]:
+    bindings = {}
+    ambiguous_names = set()
+
+    default_paths = [
+        install_dir / "Config" / "Input" / "Aircrafts" / "common_keyboard_binding.lua",
+        install_dir / PILOT_INPUT_DIRECTORIES["shared"] / "default.lua",
+        install_dir / PILOT_INPUT_DIRECTORIES["ab"] / "default.lua",
+    ]
+    if variant == "bu":
+        default_paths.append(
+            install_dir / PILOT_INPUT_DIRECTORIES["bu"] / "default.lua"
+        )
+
+    for default_path in default_paths:
+        if not default_path.is_file():
+            continue
+        parsed_bindings, parsed_ambiguous_names = _parse_default_pilot_commands(
+            default_path, jester_only=jester_only
+        )
+        bindings.update(parsed_bindings)
+        ambiguous_names.update(parsed_ambiguous_names)
+        for action_name in ambiguous_names:
+            bindings.pop(action_name, None)
+
+    return bindings, ambiguous_names
+
+
+def _load_dcs_input_translations(install_dir: Path) -> gettext.NullTranslations:
+    catalog = install_dir / "l10n" / "en" / "LC_MESSAGES" / "input.mo"
+    try:
+        with catalog.open("rb") as file:
+            return gettext.GNUTranslations(file)
+    except (OSError, EOFError, UnicodeError) as error:
+        print(
+            f"[DCS PARSER] Could not load DCS English input translations "
+            f"from {catalog}: {error}. Using untranslated names."
+        )
+        return gettext.NullTranslations()
+
+
+def translate_pilot_categories(categories: list[str]) -> list[str]:
+    install_dir = _find_dcs_install_dir()
+    if install_dir is None:
+        return categories
+    translate = _load_dcs_input_translations(install_dir).gettext
+    return [translate(category) for category in categories]
 
 
 def _apply_binding_diff(
@@ -355,3 +513,145 @@ def load_f14_keybindings(aircraft_model: str | None) -> dict[str, str | None]:
             f"for {aircraft_model}: {', '.join(str(path) for path in applied_paths)}."
         )
     return bindings
+
+
+def load_f14_pilot_commands(
+    aircraft_model: str | None,
+) -> dict[str, DiscreteCommand] | None:
+    return _load_f14_discrete_commands(aircraft_model, jester_only=False)
+
+
+def load_f14_jester_shortcuts(
+    aircraft_model: str | None,
+) -> dict[str, DiscreteCommand] | None:
+    return _load_f14_discrete_commands(aircraft_model, jester_only=True)
+
+
+def _load_f14_discrete_commands(
+    aircraft_model: str | None,
+    jester_only: bool,
+) -> dict[str, DiscreteCommand] | None:
+    profile = resolve_f14_profile(aircraft_model)
+    if profile is None:
+        return None
+
+    variant, saved_profile_name = profile
+    install_dir = _find_dcs_install_dir()
+    if install_dir is None:
+        print(
+            "[DCS PARSER] DCS install was not found; "
+            f"{'Jester shortcuts' if jester_only else 'full pilot keyboard commands'} "
+            "are unavailable."
+        )
+        return None
+
+    bindings, ambiguous_names = _load_pilot_command_defaults(
+        install_dir,
+        variant,
+        jester_only=jester_only,
+    )
+    if not bindings:
+        print(
+            "[DCS PARSER] F-14 "
+            f"{'Jester shortcut' if jester_only else 'Pilot keyboard'} "
+            "defaults were not found."
+        )
+        return None
+    translate = _load_dcs_input_translations(install_dir).gettext
+    translated_names = {}
+    for action_name in bindings:
+        translated_names.setdefault(translate(action_name), []).append(action_name)
+
+    saved_games_dir = find_dcs_saved_games()
+    if saved_games_dir is not None:
+        input_dir = saved_games_dir / "Config" / "Input"
+        diff_paths = [
+            input_dir / SHARED_SAVED_PROFILE / "keyboard" / "Keyboard.diff.lua"
+        ]
+        variant_diff = (
+            input_dir
+            / saved_profile_name
+            / "keyboard"
+            / "Keyboard.diff.lua"
+        )
+        if variant_diff != diff_paths[0]:
+            diff_paths.append(variant_diff)
+
+        for diff_path in diff_paths:
+            if diff_path.is_file():
+                changes = {}
+                for name, change in _parse_diff_bindings(
+                    diff_path, binding_names=None
+                ).items():
+                    matches = set(translated_names.get(name, []))
+                    if name in bindings:
+                        matches.add(name)
+                    if len(matches) == 1:
+                        changes[next(iter(matches))] = change
+                    elif len(matches) > 1:
+                        print(
+                            f"[DCS PARSER] Ambiguous pilot binding name "
+                            f"{name!r} in {diff_path}; suppressing affected keys."
+                        )
+                        ambiguous_names.update(matches)
+                        for match in matches:
+                            bindings[match] = (bindings[match][0], [])
+                _apply_pilot_binding_diff(
+                    bindings,
+                    changes,
+                    ambiguous_names,
+                )
+
+    for translated_name, matches in translated_names.items():
+        conflicting_names = set(matches)
+        if translated_name in bindings:
+            conflicting_names.add(translated_name)
+        if len(conflicting_names) > 1:
+            print(
+                f"[DCS PARSER] Ambiguous translated pilot action "
+                f"{translated_name!r}; suppressing affected keys."
+            )
+            for name in conflicting_names:
+                bindings[name] = (bindings[name][0], [])
+
+    result: dict[str, DiscreteCommand] = {}
+    for action_name, (categories, keys) in bindings.items():
+        translated_categories = [translate(category) for category in categories]
+        command: DiscreteCommand = {
+            "category": translated_categories[0] if translated_categories else "",
+            "categories": translated_categories,
+            "key": keys[0] if keys else None,
+        }
+        result[action_name] = command
+        translated_name = translate(action_name)
+        if (
+            translated_name != action_name
+            and translated_name not in bindings
+            and len(translated_names[translated_name]) == 1
+        ):
+            result[translated_name] = command
+    return result
+
+
+def load_f14_pilot_command_categories() -> list[str] | None:
+    install_dir = _find_dcs_install_dir()
+    if install_dir is None:
+        return None
+
+    bindings, _ambiguous_names = _load_pilot_command_defaults(
+        install_dir,
+        "bu",
+    )
+    if not bindings:
+        return None
+    translate = _load_dcs_input_translations(install_dir).gettext
+
+    return sorted(
+        {
+            translate(category)
+            for categories, _keys in bindings.values()
+            for category in categories
+            if category
+        },
+        key=str.casefold,
+    )

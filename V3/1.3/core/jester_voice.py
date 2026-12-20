@@ -44,6 +44,7 @@ class JesterVoiceEngine:
         self.on_status_update = on_status_update
         self.recognition_settings_lock = threading.Lock()
         self.backend_lock = threading.RLock()
+        self.recognition_inference_lock = threading.RLock()
         self.recognition_backend = recognition_backend
         self.use_whisper_prompt = use_whisper_prompt
         if (
@@ -713,7 +714,9 @@ class JesterVoiceEngine:
         self._update_status(message, "#EF4444")
 
     def _enqueue_transcription(self, audio_np):
-        self.transcription_queue.put((audio_np, time.perf_counter()))
+        self.transcription_queue.put(
+            (np.array(audio_np, dtype=np.float32, copy=True), time.perf_counter())
+        )
         self._notify_voice_activity()
 
     def _notify_voice_activity(self):
@@ -853,40 +856,54 @@ class JesterVoiceEngine:
                 )
                 return
 
-            self._ensure_backend(backend)
-            if backend in {"whisper_small_en", "faster_whisper_small_en"}:
-                is_faster_whisper = backend == "faster_whisper_small_en"
-                prompt_text = (
-                    self._get_transcription_prompt()
-                    if use_whisper_prompt
-                    else None
-                )
-                if is_faster_whisper:
-                    metadata["inference_device"] = self.faster_whisper_device
-                    segments, _info = self.faster_whisper_model.transcribe(
-                        audio_np,
-                        language="en",
-                        condition_on_previous_text=False,
-                        initial_prompt=prompt_text,
+            with self.recognition_inference_lock:
+                self._ensure_backend(backend)
+                if backend in {"whisper_small_en", "faster_whisper_small_en"}:
+                    is_faster_whisper = backend == "faster_whisper_small_en"
+                    prompt_text = (
+                        self._get_transcription_prompt()
+                        if use_whisper_prompt
+                        else None
                     )
-                    text = "".join(
-                        segment.text for segment in segments
-                    ).strip()
+                    if is_faster_whisper:
+                        metadata["inference_device"] = self.faster_whisper_device
+                        segments, _info = self.faster_whisper_model.transcribe(
+                            audio_np,
+                            language="en",
+                            beam_size=1,
+                            vad_filter=True,
+                            condition_on_previous_text=False,
+                            initial_prompt=prompt_text,
+                            temperature=0.0,
+                            no_speech_threshold=0.6,
+                            compression_ratio_threshold=2.4,
+                            log_prob_threshold=-1.0,
+                            hallucination_silence_threshold=0.3,
+                        )
+                        text = "".join(
+                            segment.text for segment in segments
+                        ).strip()
+                    else:
+                        metadata["inference_device"] = str(self.model.device)
+                        result = self.model.transcribe(
+                            audio_np,
+                            language="en",
+                            beam_size=1,
+                            condition_on_previous_text=False,
+                            initial_prompt=prompt_text,
+                            temperature=0.0,
+                            no_speech_threshold=0.6,
+                            compression_ratio_threshold=2.4,
+                            logprob_threshold=-1.0,
+                            fp16=False,
+                        )
+                        text = result.get("text", "").strip()
                 else:
-                    metadata["inference_device"] = str(self.model.device)
-                    result = self.model.transcribe(
+                    metadata["inference_device"] = self.parakeet_backend.device
+                    text = self.parakeet_backend.transcribe(
                         audio_np,
-                        language="en",
-                        condition_on_previous_text=False,
-                        initial_prompt=prompt_text,
+                        self.sample_rate,
                     )
-                    text = result.get("text", "").strip()
-            else:
-                metadata["inference_device"] = self.parakeet_backend.device
-                text = self.parakeet_backend.transcribe(
-                    audio_np,
-                    self.sample_rate,
-                )
 
             duration = time.perf_counter() - started_at
             metadata.update(

@@ -69,6 +69,20 @@ class OllamaManager:
             raise ValueError("Ollama returned an invalid model-list response.")
         return result["models"]
 
+    def list_installed_models(self):
+        models = self._get_models()
+        if models is None:
+            raise ConnectionError("Could not connect to the local Ollama server.")
+        names = set()
+        for entry in models:
+            if not isinstance(entry, dict):
+                raise ValueError("Ollama returned an invalid model entry.")
+            name = entry.get("name") or entry.get("model")
+            if not isinstance(name, str) or not name.strip():
+                raise ValueError("Ollama returned a model without a valid name.")
+            names.add(name.strip())
+        return sorted(names, key=str.casefold)
+
     def _start_server(self):
         executable = self._find_executable()
         creation_flags = (
@@ -218,22 +232,6 @@ class OllamaManager:
             self._status(
                 f"Ollama model {model} is loaded and will stay resident."
             )
-
-    def start_async(
-        self,
-        start_server,
-        download_model,
-        model,
-        cpu_only=True,
-        cpu_threads=4,
-    ):
-        self.update_settings(
-            start_server,
-            download_model,
-            model,
-            cpu_only,
-            cpu_threads,
-        )
 
     def update_settings(
         self,
