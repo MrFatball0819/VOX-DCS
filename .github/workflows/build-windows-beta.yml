@@ -2,9 +2,6 @@ name: Build Windows beta
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - ci/test-windows-beta-20261220
 
 permissions:
   contents: read
