@@ -1,9 +1,13 @@
+param(
+    [string]$OutputDirectory = (Join-Path $PSScriptRoot "nuitka-build")
+)
+
 $ErrorActionPreference = "Stop"
 
 $projectRoot = $PSScriptRoot
 $repositoryRoot = (Resolve-Path (Join-Path $projectRoot "..\..")).Path
 $python = Join-Path $repositoryRoot ".venv\Scripts\python.exe"
-$outputDirectory = Join-Path $projectRoot "nuitka-build"
+$outputDirectory = [System.IO.Path]::GetFullPath($OutputDirectory)
 
 if (-not (Test-Path -LiteralPath $python)) {
     throw "Build Python environment not found: $python"
@@ -13,6 +17,7 @@ $arguments = @(
     "-m", "nuitka",
     "--onefile",
     "--zig",
+    "--target-arch=x86_64",
     "--assume-yes-for-downloads",
     "--windows-console-mode=disable",
     "--windows-file-version=1.4.1.0",
@@ -49,10 +54,12 @@ if ($LASTEXITCODE -ne 0) {
 $zigCache = Join-Path $outputDirectory ("zig-cache-" + [guid]::NewGuid().ToString("N"))
 $previousZigGlobalCache = $env:ZIG_GLOBAL_CACHE_DIR
 $previousZigLocalCache = $env:ZIG_LOCAL_CACHE_DIR
+$previousLdFlags = $env:LDFLAGS
 New-Item -ItemType Directory -Path $zigCache -Force | Out-Null
 try {
     $env:ZIG_GLOBAL_CACHE_DIR = Join-Path $zigCache "global"
     $env:ZIG_LOCAL_CACHE_DIR = Join-Path $zigCache "local"
+    $env:LDFLAGS = "$previousLdFlags -march=x86_64".Trim()
     & $python @arguments
     if ($LASTEXITCODE -ne 0) {
         throw "Nuitka beta build failed with exit code $LASTEXITCODE."
@@ -60,6 +67,7 @@ try {
 } finally {
     $env:ZIG_GLOBAL_CACHE_DIR = $previousZigGlobalCache
     $env:ZIG_LOCAL_CACHE_DIR = $previousZigLocalCache
+    $env:LDFLAGS = $previousLdFlags
     Remove-Item -LiteralPath $zigCache -Recurse -Force
 }
 

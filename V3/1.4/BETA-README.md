@@ -176,8 +176,20 @@ of all source voice models before distributing any derived data or model.
 Building this version requires faster-whisper and the Sherpa-ONNX dependencies
 in the build Python environment. Install both
 `requirements-faster-whisper.txt` and `requirements-sherpa-onnx.txt` before
-running `Build-Beta.ps1`. The build isolates the Zig cache and verifies the
-embedded application data to prevent stale executables. faster-whisper uses
+running `Build-Beta.ps1`. The build targets a generic x86-64 instruction set
+for compiled code and Zig's linked runtime, isolates the Zig cache, and verifies
+the embedded application data to prevent stale executables. Bundled libraries
+may have their own CPU requirements. To preserve an existing build, pass a
+separate output directory with `-OutputDirectory`.
+
+The **Build Windows beta** GitHub Actions workflow can also be started manually.
+It uses the pinned Windows build requirements, runs focused tests, and uploads
+a ZIP and SHA-256 checksum as a seven-day workflow artifact; it does not publish
+a release. The workflow file must be present on the default branch before it
+can be manually started. Select the intended source branch when starting it.
+The artifact still requires testing on the target hardware.
+
+faster-whisper uses
 CTranslate2 with CPU int8 inference. The
 application explicitly places every speech-recognition model on the CPU and
 does not select CUDA for ASR.
@@ -544,8 +556,8 @@ live DCS session. Do not use it for mission-critical actions.
 
 ## Package integrity
 
-Compare the ZIP's MD5 and SHA-256 values with the separately distributed
-`VOX-DCS-1.4.1-beta.2.checksums.txt` file. MD5 is provided for compatibility,
-but SHA-256 is the preferred integrity check. A checksum only establishes
-integrity if the expected value itself came from a trusted channel; it is not a
-digital signature and does not identify the publisher.
+Compare the ZIP's SHA-256 value with the separately distributed checksum file
+(`SHA256SUMS.txt` for a GitHub Actions artifact). MD5 may also be provided
+for compatibility, but SHA-256 is the preferred integrity check. A checksum
+only establishes integrity if the expected value itself came from a trusted
+channel; it is not a digital signature and does not identify the publisher.
