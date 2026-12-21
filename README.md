@@ -19,7 +19,7 @@ I'm sharing it here as a free personal project to connect with fellow F-14 pilot
 
 # Battle-Tested Daily Driver in VR
 
-VOX-DCS is my daily driver on my VR rig (Ryzen 7 7800X3D, 32 GB RAM, RTX 5070 Ti running Virtual Desktop at Godlike resolution with Quad-Views Foveated FFR, 200 Mbps AV1 10-bit over Ethernet at a locked 72 FPS) and is battle-tested running alongside Joystick Gremlin R16, OpenKneeboard, SteelSeries GG, and Moza Pit House with no noticeable performance impact or input/audio conflicts.
+VOX-DCS is my daily driver on my VR rig (Ryzen 7 7800X3D, 32 GB RAM, RTX 5070 Ti running Virtual Desktop at Godlike resolution with Quad-Views Foveated FFR, 200 Mbps AV1 10-bit over Ethernet at a locked 72 FPS) and is battle-tested running alongside Joystick Gremlin R16, OpenKneeboard, SteelSeries GG, and Moza Cockpit with no noticeable performance impact or input/audio conflicts.
 
 # Quick Start
 
