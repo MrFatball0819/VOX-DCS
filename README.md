@@ -11,6 +11,7 @@ I'm sharing it here as a free personal project to connect with fellow F-14 pilot
 
 # Why Fly With VOX-DCS?
 
+• Already Using VoiceAttack? Keep It: Verified running side-by-side with VoiceAttack with zero mic or input conflicts. Keep your existing profiles, macros, and non-F-14 commands untouched—just bind a separate PTT button for VOX-DCS to handle Jester.
 • Zero GPU / VRAM Competition: Speech recognition and fallback LLM inference are forced to CPU by default—zero VRAM usage and no VR frame-time spikes.
 • Auto-Reads Your DCS Keybinds: Enable discrete F-14 Pilot keyboard categories straight from the Configuration tab—VOX-DCS reads your Keyboard.diff.lua overrides automatically with zero re-mapping.
 • Built-In Live Voice Correction Editor: Repeatedly misheard on a callsign or acronym? Open Voice Recognition → Edit voice corrections in the GUI to map your specific speech variants with immediate effect (saved to voice-exceptions.json, which you can easily share with other pilots).
