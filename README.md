@@ -1,28 +1,30 @@
+
 # VOX-DCS
 
-Voice-operated Jester & F-14 Pilot control for DCS World—no VoiceAttack, no VAICOM, and zero GPU overhead.
+Voice-operated Jester & F-14 Pilot control for DCS World—works standalone without VoiceAttack or VAICOM, or side-by-side with your existing VoiceAttack setup, with zero GPU overhead.
 VOX-DCS combines a fast deterministic command matcher with a lightweight local LLM fallback (Qwen2.5-1.5B via Ollama). Clear, direct commands trigger instantly via built-in phrase rules; when your wording varies, the local LLM acts as a final gate to infer which Jester or catapult action you meant. By default, both speech recognition (faster-whisper / Whisper CPU) and LLM inference run 100% on your CPU, leaving your GPU and VRAM completely untouched for DCS and VR. It never modifies core DCS installation files, is 100% Multiplayer Integrity Check safe, and reads your existing F-14 keyboard bindings directly from your DCS profile.
 
-# Why I Built This
+## Why I Built This
 
 I love flying the F-14 Tomcat, and I always thought it would be cool talking to Jester like a real RIO to get things done—instead of memorizing exact trigger phrases or wrestling with the Jester wheel in VR. The only well-known alternative I know of relies on invasive core file hooks that tend to break whenever DCS updates, so I built VOX-DCS for myself.
 My goal was to follow Heatblur's designed Jester path rather than inventing a tool that breaks the intended simulation or hands you an omniscient "god mode." Shortcuts that bypass the real workflow take away the challenge and satisfaction of mastering a difficult jet—VOX-DCS simply lets you use your voice to ask Jester to do what he's already designed to do, without touching core DCS files.
 I'm sharing it here as a free personal project to connect with fellow F-14 pilots who want that same backseat immersion. No commercial support desk here—just sharing something I built for my own cockpit with other Tomcat enthusiasts.
 
-# Why Fly With VOX-DCS?
+## Why Fly With VOX-DCS?
 
 • Already Using VoiceAttack? Keep It: Verified running side-by-side with VoiceAttack with zero mic or input conflicts. Keep your existing profiles, macros, and non-F-14 commands untouched—just bind a separate PTT button for VOX-DCS to handle Jester.
 • Zero GPU / VRAM Competition: Speech recognition and fallback LLM inference are forced to CPU by default—zero VRAM usage and no VR frame-time spikes.
 • Auto-Reads Your DCS Keybinds: Enable discrete F-14 Pilot keyboard categories straight from the Configuration tab—VOX-DCS reads your Keyboard.diff.lua overrides automatically with zero re-mapping.
 • Built-In Live Voice Correction Editor: Repeatedly misheard on a callsign or acronym? Open Voice Recognition → Edit voice corrections in the GUI to map your specific speech variants with immediate effect (saved to voice-exceptions.json, which you can easily share with other pilots).
 • Patch-Resilient & Safe Alongside Other Sim Tools: Never touches core DCS files. Its Export.lua loader safely chains existing hooks (pcall-protected), coexisting cleanly with telemetry and hardware tools.
-• Free & Standalone: Single-file Windows .exe with bundled Python runtime—no Python install, VoiceAttack, or cloud accounts required.
+• Free & Standalone: Single-file Windows .exe with bundled Python runtime—no Python install, VoiceAttack license, or cloud accounts required.
 
-# Battle-Tested Daily Driver in VR
+## Battle-Tested Daily Driver in VR
 
-VOX-DCS is my daily driver on my VR rig (Ryzen 7 7800X3D, 32 GB RAM, RTX 5070 Ti running Virtual Desktop at Godlike resolution with Quad-Views Foveated FFR, 200 Mbps AV1 10-bit over Ethernet at a locked 72 FPS) and is battle-tested running alongside Joystick Gremlin R16, OpenKneeboard, SteelSeries GG, and Moza Cockpit with no noticeable performance impact or input/audio conflicts.
+VOX-DCS is my daily driver on my VR rig (Ryzen 7 7800X3D, 32 GB RAM, RTX 5070 Ti running Virtual Desktop at Godlike resolution with Quad-Views Foveated FFR, 200 Mbps AV1 10-bit over Ethernet at a locked 72 FPS) and is battle-tested running alongside VoiceAttack, Joystick Gremlin R16, OpenKneeboard, SteelSeries GG, and Moza Cockpit with no noticeable performance impact or input/audio conflicts.
 
 # Quick Start
+
 
 ## 1. System Requirements
 
@@ -47,7 +49,7 @@ VOX-DCS is my daily driver on my VR rig (Ryzen 7 7800X3D, 32 GB RAM, RTX 5070 Ti
 ## 5. Launch & Fly
 
 1. Launch VOX-DCS-Beta.exe (first launch takes a moment to extract its runtime and cache the small.en speech model).
-2. In Configuration, select your microphone, bind your ICS/PTT button, and optionally enable Start Ollama with VOX-DCS and any F-14 Pilot keyboard categories.
+2. In Configuration, select your microphone, bind your ICS/PTT button (use a separate PTT button if running alongside VoiceAttack), and optionally enable Start Ollama with VOX-DCS and any F-14 Pilot keyboard categories.
 3. Load a low-risk F-14 mission, hold PTT while speaking one clear command, and release to execute.
 
 # Command Examples & Tips
